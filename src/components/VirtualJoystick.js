@@ -1,23 +1,26 @@
 // src/components/VirtualJoystick.js
 
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 
 const JOYSTICK_RADIUS = 56;
 const KNOB_RADIUS = 24;
 
 export function VirtualJoystick({ onMove, style }) {
+  const { width, height } = useWindowDimensions();
+  const radius = Math.max(38, Math.min(56, Math.round(Math.min(width,height) * 0.12)));
+  const scale = radius / JOYSTICK_RADIUS;
   const [knobPos, setKnobPos] = useState({ x: 0, y: 0 });
   const activeTouchId = useRef(null);
   const mouseActive = useRef(false);
 
   const updateFromLocalPoint = (x, y) => {
-    const center = JOYSTICK_RADIUS;
+    const center = radius;
     const dx = x - center;
     const dy = y - center;
 
     const len = Math.sqrt(dx * dx + dy * dy);
-    const maxLen = JOYSTICK_RADIUS;
+    const maxLen = radius;
     const norm = len > maxLen ? maxLen / len : 1;
 
     const clampedX = dx * norm;
@@ -52,7 +55,7 @@ export function VirtualJoystick({ onMove, style }) {
 
     if (mouseActive.current || activeTouchId.current !== null) return;
     mouseActive.current = true;
-    updateFromLocalPoint(nativeEvt.locationX ?? JOYSTICK_RADIUS, nativeEvt.locationY ?? JOYSTICK_RADIUS);
+    updateFromLocalPoint(nativeEvt.locationX ?? radius, nativeEvt.locationY ?? radius);
   };
 
   const handleMove = (evt) => {
@@ -66,12 +69,12 @@ export function VirtualJoystick({ onMove, style }) {
 
     if (!mouseActive.current) return;
     const nativeEvt = evt?.nativeEvent || {};
-    updateFromLocalPoint(nativeEvt.locationX ?? JOYSTICK_RADIUS, nativeEvt.locationY ?? JOYSTICK_RADIUS);
+    updateFromLocalPoint(nativeEvt.locationX ?? radius, nativeEvt.locationY ?? radius);
   };
 
   const onEnd = (evt) => {
     const touches = evt?.nativeEvent?.touches || [];
-    if (touches.length && activeTouchId.current !== null) {
+    if (activeTouchId.current !== null) {
       const stillActive = touches.some((t) => t.identifier === activeTouchId.current);
       if (!stillActive) resetStick();
       return;
@@ -88,9 +91,9 @@ export function VirtualJoystick({ onMove, style }) {
   };
 
   return (
-    <View style={[styles.joystickArea, style]} pointerEvents="box-none">
+    <View style={[styles.joystickArea, {width: radius*2+12,height: radius*2+12}, style]} pointerEvents="box-none">
       <View
-        style={styles.base}
+        style={[styles.base,{width:radius*2,height:radius*2,borderRadius:radius}]}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
         onResponderGrant={onStart}
@@ -103,13 +106,15 @@ export function VirtualJoystick({ onMove, style }) {
         onTouchEnd={onEnd}
         onTouchCancel={onCancel}
       >
-        <View style={styles.baseRing} />
-        <View style={styles.crossH} />
-        <View style={styles.crossV} />
+        <View pointerEvents="none" style={[styles.baseRing,{width:radius*1.3,height:radius*1.3,borderRadius:radius*.65}]} />
+        <View pointerEvents="none" style={[styles.crossH,{width:radius*1.6}]} />
+        <View pointerEvents="none" style={[styles.crossV,{height:radius*1.6}]} />
 
         <View
+          pointerEvents="none"
           style={[
             styles.baseDot,
+            {width:KNOB_RADIUS*2*scale,height:KNOB_RADIUS*2*scale,borderRadius:KNOB_RADIUS*scale},
             {
               transform: [{ translateX: knobPos.x }, { translateY: knobPos.y }],
             },
