@@ -79,10 +79,12 @@ export default function ConquestScreen({
   onLaunchSystem,
 }) {
   const [hoveredSystemNumber, setHoveredSystemNumber] = useState(null);
-  const { height: screenHeight } = useWindowDimensions();
+  const {width:screenWidth,height:screenHeight} = useWindowDimensions();
+  const landscape = Math.max(screenWidth,screenHeight) >= 600;
+  const [selectedSystemNumber,setSelectedSystemNumber] = useState(null);
   const qDef   = QUADRANT_DEFS.find((q) => q.id === galaxy.quadrant);
   const qColor = qDef?.accent || '#67F3FF';
-  const liveMapHeight = Math.max(250, Math.min(Math.round(screenHeight * 0.48), 520));
+  const liveMapHeight = Math.max(130,Math.min(Math.round(Math.min(screenWidth,screenHeight)*0.52),520));
   const systemsListHeight = Math.max(170, Math.min(Math.round(screenHeight * 0.28), 320));
 
   // All territory entries for this specific galaxy, sorted by system number
@@ -245,6 +247,8 @@ export default function ConquestScreen({
     [systemTargets]
   );
 
+  const selectedTarget = targetBySystemNumber.get(selectedSystemNumber);
+  const selectedTerritory = gTerritories.find(t=>t.systemNumber===selectedSystemNumber);
   return (
     <View style={styles.overlay}>
       <View style={[styles.panel, { borderColor: qColor + '55' }]}>
@@ -265,30 +269,10 @@ export default function ConquestScreen({
           THREAT {galaxy.threat.toFixed(2)}  ·  {galaxy.systems} SYSTEMS  ·  WAVES {galaxy.waves}
         </Text>
 
-        {/* ── Progress bar ────────────────────────────────── */}
-        <View style={styles.progressRow}>
-          <Text style={styles.progressLabel}>SYSTEMS CONTROLLED</Text>
-          <Text style={[styles.progressCount, { color: qColor }]}>
-            {completedSystems} / {galaxy.systems}
-          </Text>
-        </View>
-        <View style={styles.progressTrack}>
-          <View
-            style={[styles.progressFill, { width: `${fillPct * 100}%`, backgroundColor: qColor }]}
-          />
-        </View>
-
-        {/* ── Stat cards ──────────────────────────────────── */}
-        <View style={styles.statsRow}>
-          <StatCard label="HELD"      value={totalHeld}            color="#DDF2FF" />
-          <StatCard label="AVG THREAT" value={avgRaw.toFixed(1)}   color={THREAT_COLORS[getThreatLevel(avgRaw)]} />
-          <StatCard label="DEFENSES"  value={totalDefended}        color="#44FF88" />
-          <StatCard label="BREACHES"  value={totalBreaches}        color="#FF3D3D" />
-        </View>
-
-        <View style={styles.liveMapWrap}>
+        <View style={[styles.commandBody,landscape && {flexDirection:'row'}]}>
+                  <View style={[styles.liveMapWrap,landscape && {flex:1,minHeight:0}]}>
           <Text style={styles.liveMapTitle}>LIVE GALAXY VIEW</Text>
-          <View style={[styles.liveMapFrame, { borderColor: qColor + '5c', height: liveMapHeight }]}>
+          <View style={[styles.liveMapFrame, { borderColor: qColor + '5c', ...(landscape ? {flex:1,minHeight:100} : {height:liveMapHeight}) }]}>
             <Image source={STATIC_GALAXY_MAP} resizeMode="cover" style={styles.liveMapImage} />
             <View style={styles.liveMapOverlay}>
               {mapAmbientStars.map((s) => (
@@ -329,15 +313,17 @@ export default function ConquestScreen({
               {systemMapNodes.map((n) => {
                 const t = targetBySystemNumber.get(n.systemNumber);
                 if (!t) return null;
-                const isHoveredNode = hoveredSystemNumber === n.systemNumber;
+                const isHoveredNode = hoveredSystemNumber === n.systemNumber || selectedSystemNumber === n.systemNumber;
                 const nodeColor = REWARD_TYPE_COLORS[t.partType] || '#FFE26D';
-                const nodeSize = isHoveredNode ? 11 : (t.underAttack ? 9 : (t.conquered ? 6.5 : 5.5));
+                const nodeSize = isHoveredNode ? 18 : (t.underAttack ? 15 : (t.conquered ? 12 : 11));
 
                 return (
                   <TouchableOpacity
                     key={`map-node-${n.systemNumber}`}
                     activeOpacity={0.85}
-                    onPress={() => onLaunchSystem?.(n.systemNumber)}
+                    onPress={() => setSelectedSystemNumber(n.systemNumber)}
+                    accessibilityLabel={`System ${n.systemNumber}`}
+                    hitSlop={{top:8,right:8,bottom:8,left:8}}
                     onPressIn={() => setHoveredSystemNumber(n.systemNumber)}
                     onPressOut={() => setHoveredSystemNumber(null)}
                     style={[
@@ -364,15 +350,45 @@ export default function ConquestScreen({
           </View>
         </View>
 
+
+          <ScrollView style={[styles.commandDetails,landscape && {flex:0,width:'44%'}]} contentContainerStyle={{paddingBottom:12}} nestedScrollEnabled>
+          {selectedTarget ? <View style={styles.selectionCard}>
+            <Text style={styles.galaxyTitle}>SYS-{String(selectedTarget.systemNumber).padStart(3,'0')}</Text>
+            <Text style={styles.selectionText}>{selectedTarget.conquered ? (selectedTarget.underAttack?'UNDER ATTACK':'CONTROLLED') : 'UNCONQUERED'} · DIFF {selectedTarget.difficulty}/10</Text>
+            <Text style={styles.selectionText}>+{selectedTarget.creditReward} CREDITS · +{selectedTarget.partReward} {selectedTarget.partType}</Text>
+            {selectedTarget.conquered ? (selectedTarget.underAttack && selectedTerritory ? <TouchableOpacity style={styles.launchAction} onPress={()=>{onDefendStation?.(selectedTerritory);onClose();}}><Text style={styles.launchActionText}>DEFEND STATION</Text></TouchableOpacity> : <Text style={styles.selectionText}>System already secured.</Text>) : <TouchableOpacity style={styles.launchAction} onPress={()=>onLaunchSystem?.(selectedTarget.systemNumber)}><Text style={styles.launchActionText}>LAUNCH MISSION</Text></TouchableOpacity>}
+          </View> : <Text style={styles.selectionText}>Select a system on the map or in the target list.</Text>}
+
+        {/* ── Progress bar ────────────────────────────────── */}
+        <View style={styles.progressRow}>
+          <Text style={styles.progressLabel}>SYSTEMS CONTROLLED</Text>
+          <Text style={[styles.progressCount, { color: qColor }]}>
+            {completedSystems} / {galaxy.systems}
+          </Text>
+        </View>
+        <View style={styles.progressTrack}>
+          <View
+            style={[styles.progressFill, { width: `${fillPct * 100}%`, backgroundColor: qColor }]}
+          />
+        </View>
+
+        {/* ── Stat cards ──────────────────────────────────── */}
+        <View style={styles.statsRow}>
+          <StatCard label="HELD"      value={totalHeld}            color="#DDF2FF" />
+          <StatCard label="AVG THREAT" value={avgRaw.toFixed(1)}   color={THREAT_COLORS[getThreatLevel(avgRaw)]} />
+          <StatCard label="DEFENSES"  value={totalDefended}        color="#44FF88" />
+          <StatCard label="BREACHES"  value={totalBreaches}        color="#FF3D3D" />
+        </View>
+
         <View style={styles.targetsWrap}>
           <View style={styles.targetsHeader}>
-            <Text style={styles.targetsTitle}>UNCONQUERED TARGETS</Text>
+            <Text style={styles.targetsTitle}>SYSTEM TARGETS</Text>
             <Text style={styles.targetsCount}>{systemTargets.length} SYSTEMS</Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.targetsList}>
             {systemTargets.map((t) => {
               const baseColor = REWARD_TYPE_COLORS[t.partType] || '#FFE26D';
-              const isHovered = hoveredSystemNumber === t.systemNumber;
+              const isHovered = hoveredSystemNumber === t.systemNumber || selectedSystemNumber === t.systemNumber;
               return (
                 <Pressable
                   key={`target-${t.systemNumber}`}
@@ -399,9 +415,7 @@ export default function ConquestScreen({
                   onHoverOut={() => setHoveredSystemNumber(null)}
                   onPressIn={() => setHoveredSystemNumber(t.systemNumber)}
                   onPressOut={() => setHoveredSystemNumber(null)}
-                  onPress={() => {
-                    if (onLaunchSystem) onLaunchSystem(t.systemNumber);
-                  }}
+                  onPress={() => setSelectedSystemNumber(t.systemNumber)}
                 >
                 <Text style={styles.targetSystem}>SYS-{String(t.systemNumber).padStart(3, '0')}</Text>
                 <Text style={styles.targetDifficulty}>DIFF {t.difficulty}/10</Text>
@@ -591,12 +605,21 @@ export default function ConquestScreen({
             </View>
           ))}
         </View>
+
+          </ScrollView>
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  commandBody:{flex:1,minHeight:0,gap:12},
+  commandDetails:{flex:1,minHeight:0,minWidth:0},
+  selectionCard:{padding:10,borderWidth:1,borderColor:'#67F3FF66',borderRadius:6,marginBottom:10,gap:6},
+  selectionText:{fontSize:11,color:'#BBD9EC',fontFamily:'Courier New',marginBottom:4},
+  launchAction:{minHeight:44,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#67F3FF',borderRadius:5,backgroundColor:'#103448'},
+  launchActionText:{fontSize:12,fontWeight:'bold',color:'#C6F7FF'},
   overlay: {
     position: 'absolute',
     top: 0,
@@ -647,9 +670,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   xBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(103,243,255,0.38)',
     alignItems: 'center',
