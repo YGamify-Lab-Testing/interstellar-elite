@@ -3,7 +3,7 @@
     "name": "Interstellar Elite",
     "slug": "interstellar-elite",
     "version": "1.0.0",
-    "icon": "./ChatGPT Image Apr 25, 2026, 09_38_15 PM.png",
+    "icon": "./F9DA0C72-3ECE-4572-A635-810E4FBBA815.png",
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
     "splash": {
@@ -15,13 +15,13 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./ChatGPT Image Apr 25, 2026, 09_38_15 PM.png",
+        "foregroundImage": "./F9DA0C72-3ECE-4572-A635-810E4FBBA815.png",
         "backgroundColor": "#000008"
       },
       "package": "com.interstellarelite.game"
     },
     "web": {
-      "favicon": "./ChatGPT Image Apr 25, 2026, 09_38_15 PM.png"
+      "favicon": "./F9DA0C72-3ECE-4572-A635-810E4FBBA815.png"
     },
     "plugins": [
       "expo-asset"
