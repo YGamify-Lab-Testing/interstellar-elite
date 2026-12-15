@@ -1,8 +1,8 @@
 // src/components/HUD.js
 
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { COLORS, SCREEN } from '../utils/constants';
+import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { COLORS } from '../utils/constants';
 import { AbilityButton } from './AbilityButton';
 
 export function HUD({
@@ -30,8 +30,12 @@ export function HUD({
   currentWave,
   maxWaves,
   waveRemaining,
+  onPause,
 }) {
-  const hpPct     = playerHp / playerMaxHp;
+  const { width, height } = useWindowDimensions();
+  const shortSide = Math.min(width, height);
+  const buttonSize = Math.max(44, Math.min(64, Math.round(shortSide * 0.14)));
+  const hpPct = playerMaxHp > 0 ? Math.max(0, Math.min(1, playerHp / playerMaxHp)) : 0;
   const hpColor   = hpPct > 0.5 ? COLORS.healthBar : hpPct > 0.25 ? '#FFB02E' : COLORS.healthLow;
   const shieldPct = playerMaxShield > 0 ? Math.max(0, Math.min(1, playerShield / playerMaxShield)) : 0;
   const overshieldPct = playerMaxOvershield > 0 ? Math.max(0, Math.min(1, playerOvershield / playerMaxOvershield)) : 0;
@@ -67,8 +71,8 @@ export function HUD({
 
   return (
     <>
-      <View style={styles.topBar}>
-        <View style={styles.hpSection}>
+      <View style={styles.topBar} pointerEvents="box-none">
+        <View style={styles.hpSection} pointerEvents="none">
           {/* Hull HP row */}
           <View style={styles.barRow}>
             <Text style={styles.hpLabel}>HULL</Text>
@@ -85,40 +89,43 @@ export function HUD({
             <Text style={styles.shieldLabel}>SHLD</Text>
             <View style={styles.shieldTrack}>
               <View style={[styles.shieldFill, { width: `${shieldPct * 100}%` }]} />
-              <View style={[styles.overshieldFill, { width: `${overshieldPct * 100}%` }]} />
             </View>
-            <Text style={styles.shieldNum}>{Math.ceil(playerShield)}|{Math.ceil(playerOvershield)}</Text>
+            <Text style={styles.shieldNum}>{Math.ceil(playerShield)}</Text>
           </View>
+          {playerOvershield > 0 && <View style={styles.barRow}>
+            <Text style={[styles.shieldLabel, {color:'#FFA66E'}]}>OVER</Text>
+            <View style={styles.shieldTrack}><View style={[styles.overshieldFill, {width: `${overshieldPct * 100}%`}]} /></View>
+            <Text style={[styles.shieldNum, {color:'#FFA66E'}]}>{Math.ceil(playerOvershield)}</Text>
+          </View>}
         </View>
-
-        <View style={styles.scoreSection}>
+        <View style={styles.waveStrip} pointerEvents="none">
+          <Text style={styles.waveText}>WAVE {currentWave}/{maxWaves}</Text>
+          <Text style={styles.waveRemainingText}>{waveRemaining} LEFT</Text>
+        </View>
+        <View style={styles.scoreSection} pointerEvents="none">
           <Text style={styles.scoreNum}>{score.toLocaleString()}</Text>
           <Text style={styles.scoreLabel}>SCORE</Text>
           <Text style={styles.damageLabel}>DMG {Math.round(totalDamage || 0).toLocaleString()}</Text>
         </View>
 
-        <View style={styles.timerSection}>
+        <View style={styles.timerSection} pointerEvents="none">
           <Text style={styles.timerText}>
             {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
           </Text>
           <Text style={styles.timerLabel}>TIME</Text>
         </View>
-      </View>
-
-      <View style={styles.waveStrip} pointerEvents="none">
-        <Text style={styles.waveText}>WAVE {currentWave}/{maxWaves}</Text>
-        <Text style={styles.waveRemainingText}>ENEMIES LEFT {waveRemaining}</Text>
+        {onPause && <TouchableOpacity onPress={onPause} accessibilityLabel="Pause mission" style={styles.pauseBtn}><Text style={styles.pauseText}>Ⅱ</Text></TouchableOpacity>}
       </View>
 
       {combo >= 2 && (
         <View style={styles.comboContainer} pointerEvents="none">
-          <Text style={[styles.comboNum, { fontSize: Math.min(48, 24 + combo) }]}>{combo}x</Text>
+          <Text style={[styles.comboNum, { fontSize: Math.min(23, 15 + combo * 0.3) }]}>{combo}x</Text>
           <Text style={styles.comboLabel}>COMBO</Text>
           {mult > 1 && <Text style={styles.multLabel}>x{mult} SCORE</Text>}
         </View>
       )}
 
-      <View style={styles.abilityRow}>
+      <View style={[styles.abilityRow, {width: buttonSize * 3 + 24}]} pointerEvents="box-none">
         <View style={styles.abilityItem}>
           <AbilityButton
             icon={dashIcon}
@@ -127,7 +134,7 @@ export function HUD({
             active={dashActiveState}
             onPress={showBooster ? onBooster : onDash}
             color={dashColor}
-            size={58}
+            size={buttonSize}
           />
         </View>
 
@@ -139,7 +146,7 @@ export function HUD({
             active={pulseActive}
             onPress={onPulse}
             color={pulseColor}
-            size={58}
+            size={buttonSize}
           />
         </View>
 
@@ -151,7 +158,7 @@ export function HUD({
             active={abilities.drone.active}
             onPress={onDrone}
             color="#B46CFF"
-            size={58}
+            size={buttonSize}
           />
         </View>
 
@@ -164,7 +171,7 @@ export function HUD({
               active={abilities.quantum.active}
               onPress={onQuantum}
               color="#4AA8FF"
-              size={58}
+              size={buttonSize}
             />
           </View>
         )}
@@ -177,7 +184,7 @@ export function HUD({
             active={abilities.phase?.active}
             onPress={onPhase}
             color="#7FD9FF"
-            size={58}
+            size={buttonSize}
           />
         </View>
       </View>
@@ -190,12 +197,13 @@ export function HUD({
 const styles = StyleSheet.create({
   topBar: {
     position: 'absolute',
-    top: 48,
+    top: 8,
     left: 16,
     right: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
+    zIndex: 240,
   },
 
   hpSection: {
@@ -210,14 +218,14 @@ const styles = StyleSheet.create({
   },
   hpLabel: {
     color: 'rgba(120,246,190,0.82)',
-    fontSize: 8,
+    fontSize: 10,
     fontFamily: 'Courier New',
     letterSpacing: 1,
-    width: 28,
+    width: 34,
   },
   shieldLabel: {
     color: 'rgba(82,216,255,0.82)',
-    fontSize: 8,
+    fontSize: 10,
     fontFamily: 'Courier New',
     letterSpacing: 1,
     width: 28,
@@ -258,7 +266,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: 'bold',
     color: '#52D8FF',
-    width: 56,
+    width: 34,
     textAlign: 'right',
   },
   hpTrack: {
@@ -295,12 +303,13 @@ const styles = StyleSheet.create({
 
   scoreSection: {
     alignItems: 'center',
-    minWidth: 80,
+    minWidth: 70,
+    maxWidth: 120,
   },
   scoreNum: {
     color: COLORS.scoreColor,
     fontFamily: 'Courier New',
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
     letterSpacing: 1,
     textShadowColor: COLORS.scoreColor,
@@ -310,20 +319,20 @@ const styles = StyleSheet.create({
   scoreLabel: {
     color: 'rgba(127,242,255,0.6)',
     fontFamily: 'Courier New',
-    fontSize: 7,
+    fontSize: 10,
     letterSpacing: 2,
   },
   damageLabel: {
     marginTop: 2,
     color: 'rgba(255,190,136,0.78)',
     fontFamily: 'Courier New',
-    fontSize: 8,
+    fontSize: 10,
     letterSpacing: 1,
   },
 
   timerSection: {
     alignItems: 'flex-end',
-    width: 50,
+    width: 48,
   },
   timerText: {
     color: 'rgba(186,201,228,0.88)',
@@ -338,13 +347,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
 
-  waveStrip: {
-    position: 'absolute',
-    top: 84,
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-  },
+  waveStrip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   waveText: {
     color: '#67F3FF',
     fontFamily: 'Courier New',
@@ -356,17 +359,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
     color: 'rgba(190,211,236,0.72)',
     fontFamily: 'Courier New',
-    fontSize: 8,
+    fontSize: 10,
     letterSpacing: 1.2,
   },
 
-  comboContainer: {
-    position: 'absolute',
-    top: SCREEN.height * 0.16,
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-  },
+  comboContainer: { position: 'absolute', top: 104, left: 0, right: 0, alignItems: 'center' },
   comboNum: {
     color: COLORS.comboColor,
     fontFamily: 'Courier New',
@@ -390,14 +387,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  abilityRow: {
-    position: 'absolute',
-    bottom: 110,
-    right: 16,
-    flexDirection: 'column',
-    gap: 10,
-    alignItems: 'center',
-  },
+  abilityRow: { position: 'absolute', bottom: 10, right: 12, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, alignItems: 'center', zIndex: 245 },
+  pauseBtn: {width:44,height:44,borderWidth:1,borderColor:'#67F3FF',borderRadius:6,alignItems:'center',justifyContent:'center',backgroundColor:'#102438'},
+  pauseText: {color:'#C8F6FF',fontSize:20,fontWeight:'bold'},
   abilityItem: {
     alignItems: 'center',
   },
