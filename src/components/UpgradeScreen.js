@@ -1,16 +1,16 @@
 // src/components/UpgradeScreen.js
 
 import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Animated, ScrollView, useWindowDimensions } from 'react-native';
 
-const { width, height } = Dimensions.get('window');
 
 export function UpgradeScreen({ choices, score, onSelect }) {
+  const d=useWindowDimensions(), width=Math.max(d.width,d.height), height=Math.min(d.width,d.height);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnims = useRef(choices.map(() => new Animated.Value(0.6))).current;
 
   useEffect(() => {
-    Animated.parallel([
+    const animation=Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
       ...scaleAnims.map((a, i) =>
         Animated.spring(a, {
@@ -21,7 +21,9 @@ export function UpgradeScreen({ choices, score, onSelect }) {
           useNativeDriver: true,
         })
       ),
-    ]).start();
+    ]);
+    animation.start();
+    return ()=>animation.stop();
   }, []);
 
   return (
@@ -40,7 +42,7 @@ export function UpgradeScreen({ choices, score, onSelect }) {
         ))}
       </View>
 
-      <View style={styles.content}>
+      <ScrollView style={{width:'100%',maxHeight:'100%'}} contentContainerStyle={styles.content}>
         <Text style={styles.title}>ENHANCEMENT PROTOCOL</Text>
         <Text style={styles.scoreText}>SCORE: {score.toLocaleString()}</Text>
         <Text style={styles.subtitle}>SELECT UPGRADE</Text>
@@ -72,7 +74,7 @@ export function UpgradeScreen({ choices, score, onSelect }) {
         </View>
 
         <Text style={styles.hint}>Tap to select and continue</Text>
-      </View>
+      </ScrollView>
     </Animated.View>
   );
 }
@@ -84,7 +86,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(4,7,14,0.9)',
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 100,
+    zIndex: 350,
   },
   grid: {
     position: 'absolute',
@@ -98,6 +100,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     width: '100%',
+    paddingVertical: 12,
+    flexGrow:1,
+    justifyContent:'center',
   },
   title: {
     color: '#67F3FF',
@@ -115,26 +120,27 @@ const styles = StyleSheet.create({
     fontFamily: 'Courier New',
     fontSize: 11,
     letterSpacing: 2,
-    marginBottom: 20,
+    marginBottom: 6,
   },
   subtitle: {
     color: 'rgba(200,215,236,0.66)',
     fontFamily: 'Courier New',
     fontSize: 9,
     letterSpacing: 4,
-    marginBottom: 24,
+    marginBottom: 8,
   },
   cardsRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 8,
+    flexWrap:'wrap',
     justifyContent: 'center',
   },
   card: {
-    width: 100,
+    width: 150,
     backgroundColor: 'rgba(8,12,22,0.92)',
     borderWidth: 1.5,
     borderRadius: 6,
-    padding: 14,
+    padding: 10,
     alignItems: 'center',
     position: 'relative',
     overflow: 'hidden',
@@ -163,9 +169,9 @@ const styles = StyleSheet.create({
   cardDesc: {
     color: 'rgba(196,208,225,0.78)',
     fontFamily: 'Courier New',
-    fontSize: 8,
+    fontSize: 11,
     textAlign: 'center',
-    lineHeight: 12,
+    lineHeight: 15,
     marginBottom: 10,
   },
   cardBar: {
@@ -179,6 +185,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Courier New',
     fontSize: 9,
     letterSpacing: 2,
-    marginTop: 24,
+    marginTop: 8,
   },
 });
