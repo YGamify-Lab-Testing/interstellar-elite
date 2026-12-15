@@ -11,7 +11,7 @@ import UniverseMapScreen from './src/screens/UniverseMapScreen';
 import GameScreen from './src/screens/GameScreen';
 import StationDefenseScreen from './src/screens/StationDefenseScreen';
 import DefensePrepScreen from './src/screens/DefensePrepScreen';
-import { GALAXIES } from './src/utils/constants';
+import { GALAXIES, setLogicalScreenSize } from './src/utils/constants';
 import {
   META_UPGRADES,
   PART_TYPES,
@@ -55,6 +55,7 @@ const WARM_ASSETS = [
 export default function App() {
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const introSeen = useRef(false);
+  const [shellSize,setShellSize]=useState(null);
   const [coreAssetsReady, setCoreAssetsReady] = useState(false);
   const [assetLoadPct, setAssetLoadPct] = useState(0);
   const logoPulse = useRef(new Animated.Value(0)).current;
@@ -112,8 +113,8 @@ export default function App() {
   const landscapeFrameStyle = shouldRotateForMobileWeb
     ? {
         flex: 0,
-        width: viewportHeight,
-        height: viewportWidth,
+        width: shellSize?.height || viewportHeight,
+        height: shellSize?.width || viewportWidth,
         transform: [{ rotate: '90deg' }],
       }
     : null;
@@ -633,7 +634,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <StatusBar hidden />
-      <View style={styles.viewportShell}>
+      <View style={styles.viewportShell} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0){setLogicalScreenSize(Math.max(width,height),Math.min(width,height));setShellSize(prev=>prev?.width===width&&prev?.height===height?prev:{width,height});}}}>
         <View style={[styles.landscapeFrame, landscapeFrameStyle]}>
 
           {!coreAssetsReady && (
