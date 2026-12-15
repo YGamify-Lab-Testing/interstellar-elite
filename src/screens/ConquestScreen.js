@@ -1,6 +1,6 @@
 // src/screens/ConquestScreen.js
 
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,6 @@ import {
   Image,
   useWindowDimensions,
   Platform,
-  Animated,
 } from 'react-native';
 import { QUADRANT_DEFS } from '../utils/constants';
 const SPACE_STATION_SPRITE = require('../../space station.png');
@@ -80,7 +79,6 @@ export default function ConquestScreen({
   onLaunchSystem,
 }) {
   const [hoveredSystemNumber, setHoveredSystemNumber] = useState(null);
-  const galaxyPulseAnim = useRef(new Animated.Value(0)).current;
   const { height: screenHeight } = useWindowDimensions();
   const qDef   = QUADRANT_DEFS.find((q) => q.id === galaxy.quadrant);
   const qColor = qDef?.accent || '#67F3FF';
@@ -140,16 +138,6 @@ export default function ConquestScreen({
     systems.sort((a, b) => a.systemNumber - b.systemNumber);
     return systems;
   }, [gTerritories, galaxy?.id, galaxy?.systems]);
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(galaxyPulseAnim, { toValue: 1, duration: 2600, useNativeDriver: true }),
-        Animated.timing(galaxyPulseAnim, { toValue: 0, duration: 2600, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [galaxyPulseAnim]);
 
   const systemMapNodes = useMemo(() => {
     const count = Math.max(0, Number(galaxy?.systems) || 0);
@@ -301,23 +289,10 @@ export default function ConquestScreen({
         <View style={styles.liveMapWrap}>
           <Text style={styles.liveMapTitle}>LIVE GALAXY VIEW</Text>
           <View style={[styles.liveMapFrame, { borderColor: qColor + '5c', height: liveMapHeight }]}>
-            <Animated.View
-              style={{
-                width: '100%',
-                height: '100%',
-                transform: [{
-                  scale: galaxyPulseAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [1, 1.008],
-                  }),
-                }],
-              }}
-            >
-              <Image source={STATIC_GALAXY_MAP} resizeMode="cover" style={styles.liveMapImage} />
-            </Animated.View>
+            <Image source={STATIC_GALAXY_MAP} resizeMode="cover" style={styles.liveMapImage} />
             <View style={styles.liveMapOverlay}>
               {mapAmbientStars.map((s) => (
-                <Animated.View
+                <View
                   key={`map-star-${s.id}`}
                   pointerEvents="none"
                   style={[
@@ -328,53 +303,26 @@ export default function ConquestScreen({
                       width: s.size,
                       height: s.size,
                       borderRadius: s.size / 2,
-                      opacity: galaxyPulseAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [s.alpha * 0.7, s.alpha],
-                      }),
-                      transform: [{
-                        scale: galaxyPulseAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0.94, 1.14],
-                        }),
-                      }],
+                      opacity: s.alpha * 0.85,
                     },
                   ]}
                 />
               ))}
-              <Animated.View
+              <View
                 pointerEvents="none"
                 style={[
                   styles.liveMapNebulaPulse,
                   {
-                    opacity: galaxyPulseAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.08, 0.2],
-                    }),
-                    transform: [{
-                      scale: galaxyPulseAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.96, 1.08],
-                      }),
-                    }],
+                    opacity: 0.14,
                   },
                 ]}
               />
-              <Animated.View
+              <View
                 pointerEvents="none"
                 style={[
                   styles.liveMapCoreGlow,
                   {
-                    opacity: galaxyPulseAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.2, 0.34],
-                    }),
-                    transform: [{
-                      scale: galaxyPulseAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.98, 1.04],
-                      }),
-                    }],
+                    opacity: 0.27,
                   },
                 ]}
               />
