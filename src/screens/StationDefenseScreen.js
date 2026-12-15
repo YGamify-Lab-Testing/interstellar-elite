@@ -9,6 +9,7 @@ import {
   SafeAreaView,
   TouchableWithoutFeedback,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
@@ -30,8 +31,9 @@ const SCRAP_BOX_SPRITES = [
 ];
 
 // ─── Layout ─────────────────────────────────────────────────────────
-const CX = SCREEN.width / 2;
-const CY = SCREEN.height / 2 - 30;
+// Logical center is refreshed when a defense mission mounts.
+let CX = SCREEN.width / 2;
+let CY = SCREEN.height / 2 - 30;
 const STATION_RADIUS = 28;
 
 // ─── Station HP by defense_matrix level (0-3) ───────────────────────
@@ -677,6 +679,9 @@ export default function StationDefenseScreen({
   onDefenseComplete,
   onMainMenu,
 }) {
+  const dims = useWindowDimensions();
+  const compact = Math.min(dims.width,dims.height)<500;
+  CX=SCREEN.width/2; CY=SCREEN.height/2-30;
   const [uiState, setUiState] = useState(makeUiState);
   const [gameKey, setGameKey] = useState(0);
 
@@ -1291,7 +1296,7 @@ export default function StationDefenseScreen({
 
       {/* BOTTOM ACTION BAR */}
       {!showUpgrade && !gameOver && !victory && (
-        <View style={S.actionBar} pointerEvents="box-none">
+        <View style={[S.actionBar,compact && {bottom:8}]} pointerEvents="box-none">
 
           {/* MISSILE */}
           <TouchableOpacity style={S.actionBtn} onPress={handleMissileButton} activeOpacity={0.8}>
@@ -1436,7 +1441,7 @@ const S = StyleSheet.create({
   hpBarFill:  { height: '100%', borderRadius: 4 },
   hpValue: { fontFamily: 'Courier New', fontSize: 10, fontWeight: 'bold', width: 78, textAlign: 'right' },
   waveRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
-  waveText:  { color: 'rgba(176,207,236,0.8)', fontFamily: 'Courier New', fontSize: 10, letterSpacing: 1.2 },
+  waveText:  { color: 'rgba(176,207,236,0.8)', fontFamily: 'Courier New', fontSize: 11, letterSpacing: 0.6 },
   scoreText: { color: 'rgba(103,243,255,0.8)', fontFamily: 'Courier New', fontSize: 10, letterSpacing: 1 },
 
   // Trap banner
@@ -1452,12 +1457,12 @@ const S = StyleSheet.create({
 
   // Action bar
   actionBar: {
-    position: 'absolute', bottom: 24, left: 16, right: 16,
+    position: 'absolute', bottom: 12, left: 16, right: 16,
     flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end',
     zIndex: 50,
   },
   actionBtn: {
-    width: 56, height: 74, alignItems: 'center', justifyContent: 'flex-end',
+    width: 56, height: 62, alignItems: 'center', justifyContent: 'flex-end',
     backgroundColor: 'rgba(16,24,44,0.8)',
     borderWidth: 1, borderColor: 'rgba(103,243,255,0.2)',
     borderRadius: 8, paddingBottom: 7,
@@ -1466,13 +1471,13 @@ const S = StyleSheet.create({
   actionBtnSalvage: { borderColor: '#7FD9FF', backgroundColor: 'rgba(16,40,54,0.85)' },
   statDisplay:  { borderColor: 'rgba(180,108,255,0.25)' },
   cooldownRing: {
-    width: 38, height: 38, borderRadius: 19,
+    width: 32, height: 32, borderRadius: 16,
     borderWidth: 2, overflow: 'hidden',
     justifyContent: 'flex-end', marginBottom: 4,
     backgroundColor: 'rgba(0,0,0,0.3)',
   },
   cooldownFill: { width: '100%', borderRadius: 17 },
-  actionLabel:  { fontFamily: 'Courier New', fontSize: 9, fontWeight: 'bold', letterSpacing: 1.3 },
+  actionLabel:  { fontFamily: 'Courier New', fontSize: 10, fontWeight: 'bold', letterSpacing: 0.6 },
   bigNumber:    { fontFamily: 'Courier New', fontSize: 18, fontWeight: 'bold', lineHeight: 24, marginBottom: 2 },
 
   // Overlays
