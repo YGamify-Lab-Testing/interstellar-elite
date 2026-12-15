@@ -101,6 +101,7 @@ export function HUD({
         <View style={styles.waveStrip} pointerEvents="none">
           <Text style={styles.waveText}>WAVE {currentWave}/{maxWaves}</Text>
           <Text style={styles.waveRemainingText}>{waveRemaining} LEFT</Text>
+          {combo>=2 && <Text style={[styles.comboNum,{fontSize:12}]}>{combo}x COMBO{mult>1?` · x${mult} SCORE`:''}</Text>}
         </View>
         <View style={styles.scoreSection} pointerEvents="none">
           <Text style={styles.scoreNum}>{score.toLocaleString()}</Text>
@@ -116,14 +117,6 @@ export function HUD({
         </View>
         {onPause && <TouchableOpacity onPress={onPause} accessibilityLabel="Pause mission" style={styles.pauseBtn}><Text style={styles.pauseText}>Ⅱ</Text></TouchableOpacity>}
       </View>
-
-      {combo >= 2 && (
-        <View style={styles.comboContainer} pointerEvents="none">
-          <Text style={[styles.comboNum, { fontSize: Math.min(23, 15 + combo * 0.3) }]}>{combo}x</Text>
-          <Text style={styles.comboLabel}>COMBO</Text>
-          {mult > 1 && <Text style={styles.multLabel}>x{mult} SCORE</Text>}
-        </View>
-      )}
 
       <View style={[styles.abilityRow, {width: buttonSize * 3 + 24}]} pointerEvents="box-none">
         <View style={styles.abilityItem}>
