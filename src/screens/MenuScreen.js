@@ -25,10 +25,9 @@ export default function MenuScreen({ onStart }) {
   const titleOpacity = useRef(new Animated.Value(0)).current;
   const btnOpacity = useRef(new Animated.Value(0)).current;
   const subtitleOpacity = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    Animated.sequence([
+    const intro = Animated.sequence([
       Animated.delay(200),
       Animated.parallel([
         Animated.spring(titleScale, { toValue: 1, tension: 50, friction: 10, useNativeDriver: true }),
@@ -37,14 +36,9 @@ export default function MenuScreen({ onStart }) {
       Animated.timing(subtitleOpacity, { toValue: 1, duration: 500, useNativeDriver: true }),
       Animated.delay(200),
       Animated.timing(btnOpacity, { toValue: 1, duration: 400, useNativeDriver: true }),
-    ]).start();
-
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.04, duration: 900, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 900, useNativeDriver: true }),
-      ])
-    ).start();
+    ]);
+    intro.start();
+    return () => intro.stop();
   }, []);
 
   return (
@@ -77,7 +71,7 @@ export default function MenuScreen({ onStart }) {
         ))}
       </Animated.View>
 
-      <Animated.View style={{ opacity: btnOpacity, transform: [{ scale: pulseAnim }] }}>
+      <Animated.View style={{ opacity: btnOpacity }}>
         <TouchableOpacity style={styles.startBtn} onPress={() => onStart?.(runProfile)} activeOpacity={0.8}>
           <View style={[styles.startBtnInner, compact && styles.startBtnInnerCompact]}>
             <Text style={styles.startText}>LAUNCH MISSION</Text>
@@ -216,6 +210,8 @@ const styles = StyleSheet.create({
   abilitiesRow: {
     flexDirection: 'row',
     gap: 10,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     marginBottom: 36,
   },
   abilitiesRowCompact: { marginBottom: 10 },
@@ -262,7 +258,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     backgroundColor: 'rgba(4,18,36,0.6)',
   },
-  startBtnInnerCompact: { paddingHorizontal: 40, paddingVertical: 10 },
+  startBtnInnerCompact: { paddingHorizontal: 40, paddingVertical: 12, minHeight: 44 },
   startText: {
     color: '#67F3FF',
     fontFamily: 'Courier New',
@@ -316,7 +312,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(127,196,255,0.5)',
     borderRadius: 4,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 8,
+    minHeight: 44,
+    justifyContent: 'center',
     backgroundColor: 'rgba(7,20,38,0.66)',
   },
   profileChipActive: {
