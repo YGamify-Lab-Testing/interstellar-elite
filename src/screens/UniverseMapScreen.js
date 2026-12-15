@@ -12,6 +12,7 @@ import {
   SafeAreaView,
   Animated,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { GALAXIES, QUADRANT_DEFS } from '../utils/constants';
 import { PART_TYPES, getMetaUpgradePartCost } from '../systems/MetaUpgradeSystem';
@@ -25,7 +26,7 @@ const PINCH_SENSITIVITY = 0.96;
 const UNIVERSE_MAP_IMAGE = Platform.OS === 'web'
   ? require('../../universe map (1)-web.jpg')
   : require('../../universe map (1).png');
-const ZOOM_MAX = 1.05;
+const ZOOM_MAX = 2.15;
 const NODE_MIN_SPACING = 72;
 let MAP_ASSET = {};
 try {
@@ -136,7 +137,13 @@ export default function UniverseMapScreen({
   onBack,
   onDefendStation,
 }) {
+  const {width: windowWidth,height: windowHeight} = useWindowDimensions();
+  const compact = Math.min(windowWidth,windowHeight) < 500;
   const [zoom, setZoom] = useState(1);
+  const [pan,setPan] = useState({x:0,y:0});
+  const viewportRef = useRef(null);
+  const gestureStart = useRef(null);
+  const pageOrigin = useRef({x:0,y:0});
   const [lockCurrentGalaxy, setLockCurrentGalaxy] = useState(false);
   const [showStore, setShowStore] = useState(false);
   const [showLore, setShowLore] = useState(false);
@@ -150,8 +157,7 @@ export default function UniverseMapScreen({
   const mapLoadFinishedRef = useRef(false);
   const [viewport, setViewport] = useState({ x: 0, y: 0, width: 0, height: 0 });
   const galaxySpinAnim = useRef(new Animated.Value(0)).current;
-  const outerScrollRef = useRef(null);
-  const innerScrollRef = useRef(null);
+
   const scrollXRef = useRef(0);
   const scrollYRef = useRef(0);
   const zoomRef = useRef(1);
@@ -170,9 +176,8 @@ export default function UniverseMapScreen({
 
   const zoomMin = useMemo(() => {
     if (!viewport.width || !viewport.height) return 0.42;
-    const fitX = viewport.width / MAP_WIDTH;
-    return Math.max(0.12, Math.min(ZOOM_MAX, fitX));
-  }, [viewport.width]);
+    return Math.max(0.01, Math.min(ZOOM_MAX, viewport.width / MAP_WIDTH, viewport.height / MAP_HEIGHT));
+  }, [viewport.width, viewport.height]);
   const totalCompletedSystems = useMemo(
     () => (completedSystemsByGalaxy || []).reduce((sum, n) => sum + (Number(n) || 0), 0),
     [completedSystemsByGalaxy]
@@ -324,6 +329,20 @@ export default function UniverseMapScreen({
     };
   }, [viewport.width, viewport.height]);
 
+  const applyPan = useCallback((x,y) => {
+    scrollXRef.current = x; scrollYRef.current = y;
+    setPan({x,y});
+  }, []);
+  const canvasInset = (w,h,z) => ({x:Math.max(0,(w-MAP_WIDTH*z)/2),y:Math.max(0,(h-MAP_HEIGHT*z)/2)});
+  const localPoint = useCallback((t) => {
+    const rect = Platform.OS === 'web' ? viewportRef.current?.getBoundingClientRect?.() : null;
+    const px = t.clientX ?? t.pageX ?? 0;
+    const py = t.clientY ?? t.pageY ?? 0;
+    if (rect) return windowHeight > windowWidth && windowWidth <= 820
+      ? {x:py-rect.top,y:rect.right-px}
+      : {x:px-rect.left,y:py-rect.top};
+    return {x:px-pageOrigin.current.x,y:py-pageOrigin.current.y};
+  }, [windowWidth,windowHeight]);
   const getCenteredScrollForGalaxy = useCallback((galaxy, targetZoom) => {
     if (!galaxy || !viewport.width || !viewport.height) return null;
     const targetX = galaxy.x * MAP_SCALE_X * targetZoom - viewport.width / 2;
@@ -335,38 +354,31 @@ export default function UniverseMapScreen({
     if (!activeGalaxy) return;
     const centered = getCenteredScrollForGalaxy(activeGalaxy, targetZoom);
     if (!centered) return;
-    scrollXRef.current = centered.x;
-    scrollYRef.current = centered.y;
-    outerScrollRef.current?.scrollTo?.({ x: centered.x, animated });
-    innerScrollRef.current?.scrollTo?.({ y: centered.y, animated });
-  }, [activeGalaxy, getCenteredScrollForGalaxy]);
+    applyPan(centered.x,centered.y);
+  }, [activeGalaxy, getCenteredScrollForGalaxy, applyPan]);
 
   const pinchMetrics = useCallback((touches) => {
     if (!touches || touches.length < 2) return null;
     const t0 = touches[0];
     const t1 = touches[1];
-    const dx = t1.pageX - t0.pageX;
-    const dy = t1.pageY - t0.pageY;
+    const a = localPoint(t0), b = localPoint(t1);
+    const dx = b.x-a.x, dy = b.y-a.y;
     return {
       distance: Math.sqrt(dx * dx + dy * dy),
-      centerContentX: (t0.locationX + t1.locationX) / 2,
-      centerContentY: (t0.locationY + t1.locationY) / 2,
+      centerContentX: (a.x+b.x)/2,
+      centerContentY: (a.y+b.y)/2,
     };
-  }, []);
+  }, [localPoint]);
 
   const flushPinchFrame = useCallback(() => {
     const next = pendingPinchRef.current;
     pinchRafRef.current = null;
     if (!next) return;
     pendingPinchRef.current = null;
-    if (Math.abs(next.zoom - zoomRef.current) < 0.0007) return;
     zoomRef.current = next.zoom;
     setZoom(next.zoom);
-    scrollXRef.current = next.scrollX;
-    scrollYRef.current = next.scrollY;
-    outerScrollRef.current?.scrollTo?.({ x: next.scrollX, animated: false });
-    innerScrollRef.current?.scrollTo?.({ y: next.scrollY, animated: false });
-  }, []);
+    applyPan(next.scrollX,next.scrollY);
+  }, [applyPan]);
 
   const schedulePinchFrame = useCallback((nextZoom, nextScrollX, nextScrollY) => {
     pendingPinchRef.current = { zoom: nextZoom, scrollX: nextScrollX, scrollY: nextScrollY };
@@ -378,20 +390,22 @@ export default function UniverseMapScreen({
     const p = pinchMetrics(touches);
     if (!p || p.distance < 6) return false;
     const currentZoom = zoomRef.current;
+    const inset = canvasInset(viewport.width,viewport.height,currentZoom);
     pinchRef.current = {
       active: true,
       startDistance: p.distance,
       startZoom: currentZoom,
       startCenterContentX: p.centerContentX,
       startCenterContentY: p.centerContentY,
-      startMapX: p.centerContentX / currentZoom,
-      startMapY: p.centerContentY / currentZoom,
+      startMapX: (p.centerContentX + scrollXRef.current - inset.x) / currentZoom,
+      startMapY: (p.centerContentY + scrollYRef.current - inset.y) / currentZoom,
     };
     setIsPinching(true);
     return true;
-  }, [pinchMetrics]);
+  }, [pinchMetrics,viewport.width,viewport.height]);
 
   const handleFullView = useCallback(() => {
+    setLockCurrentGalaxy(false);
     const unlocked = galaxies.filter((g) => g.unlocked);
     if (!unlocked.length) {
       setZoom(zoomMin);
@@ -419,15 +433,9 @@ export default function UniverseMapScreen({
 
     setZoom(targetZoom);
 
-    requestAnimationFrame(() => {
-      const centerX = ((minX + maxX) / 2) * MAP_SCALE_X * targetZoom;
-      const centerY = ((minY + maxY) / 2) * MAP_SCALE_Y * targetZoom;
-      const scrollX = Math.max(0, centerX - viewportW / 2);
-      const scrollY = Math.max(0, centerY - viewportH / 2);
-      outerScrollRef.current?.scrollTo?.({ x: scrollX, animated: true });
-      innerScrollRef.current?.scrollTo?.({ y: scrollY, animated: true });
-    });
-  }, [galaxies, zoomMin]);
+    const c = clampScroll(((minX+maxX)/2)*MAP_SCALE_X*targetZoom-viewportW/2,((minY+maxY)/2)*MAP_SCALE_Y*targetZoom-viewportH/2,targetZoom);
+    applyPan(c.x,c.y);
+  }, [galaxies,zoomMin,viewport.width,viewport.height,clampScroll,applyPan]);
 
   const onMapResponderGrant = useCallback((e) => {
     const touches = e?.nativeEvent?.touches || [];
@@ -436,8 +444,15 @@ export default function UniverseMapScreen({
 
   const onMapResponderMove = useCallback((e) => {
     const touches = e?.nativeEvent?.touches || [];
-    if (touches.length < 2) return;
-
+    if (touches.length < 2) {
+      if (lockCurrentGalaxy || pinchRef.current.active) return;
+      const p = localPoint(touches[0] || e.nativeEvent);
+      const start = gestureStart.current;
+      if (!start) return;
+      const c = clampScroll(start.sx + start.x-p.x,start.sy+start.y-p.y,zoomRef.current);
+      applyPan(c.x,c.y);
+      return;
+    }
     if (!pinchRef.current.active) {
       if (!beginPinch(touches)) return;
     }
@@ -453,16 +468,16 @@ export default function UniverseMapScreen({
     if (lockCurrentGalaxy && activeGalaxy) {
       clamped = getCenteredScrollForGalaxy(activeGalaxy, nextZoom) || clampScroll(0, 0, nextZoom);
     } else {
-      const anchorViewportX = p.centerContentX - scrollXRef.current;
-      const anchorViewportY = p.centerContentY - scrollYRef.current;
-      const nextScrollX = pinchRef.current.startMapX * nextZoom - anchorViewportX;
-      const nextScrollY = pinchRef.current.startMapY * nextZoom - anchorViewportY;
+      const inset = canvasInset(viewport.width,viewport.height,nextZoom);
+      const nextScrollX = pinchRef.current.startMapX * nextZoom - p.centerContentX + inset.x;
+      const nextScrollY = pinchRef.current.startMapY * nextZoom - p.centerContentY + inset.y;
       clamped = clampScroll(nextScrollX, nextScrollY, nextZoom);
     }
     schedulePinchFrame(nextZoom, clamped.x, clamped.y);
-  }, [activeGalaxy, beginPinch, clampScroll, getCenteredScrollForGalaxy, lockCurrentGalaxy, pinchMetrics, schedulePinchFrame, zoomMin]);
+  }, [activeGalaxy, beginPinch, clampScroll, getCenteredScrollForGalaxy, lockCurrentGalaxy, pinchMetrics, schedulePinchFrame, zoomMin, localPoint, applyPan,viewport.width,viewport.height]);
 
   const endPinch = useCallback(() => {
+    gestureStart.current = null;
     if (!pinchRef.current.active) return;
     pinchRef.current.active = false;
     if (pinchRafRef.current) {
@@ -477,7 +492,8 @@ export default function UniverseMapScreen({
     if (!galaxyId) return;
     const g = galaxies.find((item) => item.id === galaxyId);
     if (!g) return;
-    const targetZoom = Math.max(zoomMin, Math.min(ZOOM_MAX, 2.15));
+    setLockCurrentGalaxy(false);
+    const targetZoom = Math.max(zoomMin, ZOOM_MAX);
     setZoom(targetZoom);
     requestAnimationFrame(() => {
       const targetX = g.x * MAP_SCALE_X * targetZoom - viewport.width / 2;
@@ -486,11 +502,15 @@ export default function UniverseMapScreen({
       const maxY = Math.max(0, MAP_HEIGHT * targetZoom - viewport.height);
       const scrollX = Math.max(0, Math.min(maxX, targetX));
       const scrollY = Math.max(0, Math.min(maxY, targetY));
-      outerScrollRef.current?.scrollTo?.({ x: scrollX, animated: true });
-      innerScrollRef.current?.scrollTo?.({ y: scrollY, animated: true });
+      applyPan(scrollX,scrollY);
     });
-  }, [galaxies, viewport.height, viewport.width, zoomMin]);
+  }, [galaxies, viewport.height, viewport.width, zoomMin,applyPan]);
 
+  useEffect(() => {
+    const c = clampScroll(scrollXRef.current,scrollYRef.current,zoom);
+    applyPan(c.x,c.y);
+  }, [zoom,clampScroll,applyPan]);
+  useEffect(() => () => { if(pinchRafRef.current) cancelAnimationFrame(pinchRafRef.current); }, []);
   useEffect(() => {
     if (!lockCurrentGalaxy) return;
     centerOnCurrentGalaxy(zoomRef.current, false);
@@ -583,10 +603,10 @@ export default function UniverseMapScreen({
         </View>
       </View>
 
-      <View style={styles.infoRow}>
+      <View style={[styles.infoRow,compact && {display:'none'}]}>
         <Text style={styles.subtitle}>Clear systems to unlock deeper galaxies.</Text>
       </View>
-      <View style={styles.infoRow2}>
+      <View style={[styles.infoRow2,compact && {flexDirection:'row',justifyContent:'center',gap:12,flexWrap:'wrap',marginBottom:4}]}>
         <Text style={styles.creditTopText}>WAR CREDITS {formatWarCredits(warCredits)}</Text>
         <Text style={styles.partsTopText}>SHIP PARTS {formatWarCredits(shipParts)}</Text>
         <Text style={styles.partsBreakdown}>
@@ -604,43 +624,35 @@ export default function UniverseMapScreen({
       </View>
 
       <View
+        ref={viewportRef}
         style={styles.mapViewport}
         onLayout={(e) => {
           const { x, y, width, height } = e.nativeEvent.layout;
           setViewport({ x, y, width, height });
+          viewportRef.current?.measureInWindow?.((px,py)=>{pageOrigin.current={x:px,y:py};});
         }}
       >
-        <ScrollView
-          ref={outerScrollRef}
-          horizontal
-          scrollEnabled={!isPinching && !lockCurrentGalaxy}
-          onScroll={(e) => { scrollXRef.current = e.nativeEvent.contentOffset.x; }}
-          scrollEventThrottle={8}
-          style={styles.outerScroll}
-          contentContainerStyle={[styles.outerScrollContent, { width: contentWidth }]}
+        <View
+          style={StyleSheet.absoluteFillObject}
+          onStartShouldSetResponderCapture={(e) => {
+            const touches=e.nativeEvent.touches||[];
+            const p=localPoint(touches[0]||e.nativeEvent);
+            gestureStart.current={...p,sx:scrollXRef.current,sy:scrollYRef.current};
+            return touches.length>=2;
+          }}
+          onMoveShouldSetResponderCapture={(e)=>{
+            const touches=e.nativeEvent.touches||[];
+            if(touches.length>=2) return true;
+            const p=localPoint(touches[0]||e.nativeEvent), start=gestureStart.current;
+            return !lockCurrentGalaxy && !!start && Math.hypot(p.x-start.x,p.y-start.y)>6;
+          }}
+          onStartShouldSetResponder={()=>true}
+          onResponderGrant={onMapResponderGrant}
+          onResponderMove={onMapResponderMove}
+          onResponderRelease={endPinch}
+          onResponderTerminate={endPinch}
         >
-          <ScrollView
-            ref={innerScrollRef}
-            scrollEnabled={!isPinching && !lockCurrentGalaxy}
-            onScroll={(e) => { scrollYRef.current = e.nativeEvent.contentOffset.y; }}
-            scrollEventThrottle={8}
-            style={styles.innerScroll}
-            contentContainerStyle={{
-              width: contentWidth,
-              height: contentHeight,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <View
-              style={[styles.mapCanvas, { width: scaledWidth, height: scaledHeight }]}
-              onStartShouldSetResponderCapture={(e) => (e?.nativeEvent?.touches?.length || 0) >= 2}
-              onMoveShouldSetResponderCapture={(e) => (e?.nativeEvent?.touches?.length || 0) >= 2}
-              onResponderGrant={onMapResponderGrant}
-              onResponderMove={onMapResponderMove}
-              onResponderRelease={endPinch}
-              onResponderTerminate={endPinch}
-            >
+          <View style={[styles.mapCanvas,{position:'absolute',width:scaledWidth,height:scaledHeight,left:canvasInset(viewport.width,viewport.height,zoom).x-pan.x,top:canvasInset(viewport.width,viewport.height,zoom).y-pan.y}]}>
             <Animated.View
               pointerEvents="none"
               style={{
@@ -905,7 +917,7 @@ export default function UniverseMapScreen({
             {galaxies.map((g) => {
               const x  = g.x * MAP_SCALE_X * zoom;
               const y  = g.y * MAP_SCALE_Y * zoom;
-              const sz = (g.unlocked ? 22 : 18) * zoom;
+              const sz = Math.max(16,(g.unlocked ? 22 : 18) * zoom);
               const isActiveGalaxy = g.id === activeGalaxyId;
               const isHighlightedNode = isActiveGalaxy || g.galaxyComplete || g.completedSystems > 0;
 
@@ -995,7 +1007,7 @@ export default function UniverseMapScreen({
 
                   {zoom > 0.75 && g.unlocked && (
                     <View style={{ position: 'absolute', left: x - 40, top: y + sz * 0.6 + 2, width: 80 }}>
-                      <Text style={[styles.galaxyName, { color: '#C8E8FF', fontSize: 7 }]} numberOfLines={1}>
+                      <Text style={[styles.galaxyName, { color: '#C8E8FF', fontSize: 10 }]} numberOfLines={1}>
                         {g.name}
                       </Text>
                       {zoom > 1.1 && (
@@ -1013,9 +1025,8 @@ export default function UniverseMapScreen({
                 </View>
               );
             })}
-            </View>
-          </ScrollView>
-        </ScrollView>
+          </View>
+        </View>
       </View>
 
       {!mapImageReady && (
@@ -1024,7 +1035,7 @@ export default function UniverseMapScreen({
         </View>
       )}
 
-      <View style={styles.eventPanel}>
+      <View style={[styles.eventPanel,compact && {maxHeight:52,paddingTop:3,paddingBottom:3}]}>
         <Text style={styles.eventTitle}>NEMESIS FEED</Text>
         <ScrollView style={styles.eventScroll}>
           {(defenseEvents || []).slice(0, 6).map((ev, i) => (
@@ -1376,8 +1387,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   zoomBtn: {
-    width: 24,
-    height: 24,
+    width: 44,
+    height: 36,
     borderRadius: 3,
     borderWidth: 1,
     borderColor: '#67F3FF',
@@ -1401,6 +1412,7 @@ const styles = StyleSheet.create({
   },
   mapViewport: {
     flex: 1,
+    overflow: 'hidden',
   },
   mapLoadingOverlay: {
     position: 'absolute',
