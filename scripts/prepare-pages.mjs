@@ -41,10 +41,32 @@ const addMobileLandscapeHints = (content) => {
   return next;
 };
 
+// Use the same uploaded artwork for the web app and iOS home-screen shortcut.
+const iconSource = path.resolve("F9DA0C72-3ECE-4572-A635-810E4FBBA815.png");
+const iconName = "interstellar-elite-icon.png";
+fs.copyFileSync(iconSource, path.join(distDir, iconName));
+const iconUrl = `${repoBase}/${iconName}`;
+const manifest = {
+  id: `${repoBase}/`,
+  name: "Interstellar Elite",
+  short_name: "Interstellar Elite",
+  start_url: `${repoBase}/`,
+  scope: `${repoBase}/`,
+  display: "standalone",
+  orientation: "landscape",
+  background_color: "#000008",
+  theme_color: "#000008",
+  icons: [{ src: iconUrl, sizes: "1254x1254", type: "image/png", purpose: "any" }]
+};
+fs.writeFileSync(path.join(distDir, "manifest.webmanifest"), JSON.stringify(manifest, null, 2));
+const addAppIconLinks = (html) => html.replace("</head>",
+  `<link rel="apple-touch-icon" href="${iconUrl}" />\n<link rel="manifest" href="${repoBase}/manifest.webmanifest" />\n<meta name="apple-mobile-web-app-title" content="Interstellar Elite" />\n</head>`
+);
+
 const indexPath = path.join(distDir, "index.html");
 if (fs.existsSync(indexPath)) {
   const html = fs.readFileSync(indexPath, "utf8");
-  fs.writeFileSync(indexPath, addMobileLandscapeHints(rewriteRootRelativePaths(html)), "utf8");
+  fs.writeFileSync(indexPath, addAppIconLinks(addMobileLandscapeHints(rewriteRootRelativePaths(html))), "utf8");
 }
 
 const webJsDir = path.join(distDir, "_expo", "static", "js", "web");
