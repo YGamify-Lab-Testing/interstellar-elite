@@ -10,7 +10,6 @@ import {
   Image,
   Dimensions,
   SafeAreaView,
-  Animated,
   Platform,
   useWindowDimensions,
 } from 'react-native';
@@ -27,6 +26,9 @@ const UNIVERSE_MAP_IMAGE = Platform.OS === 'web'
   ? require('../../universe map (1)-web.jpg')
   : require('../../universe map (1).png');
 const ZOOM_MAX = 2.15;
+const DEFAULT_ZOOM = 0.75;
+const CLUSTER_ZOOM = 0.35;
+const DETAIL_ZOOM = 0.60;
 const NODE_MIN_SPACING = 72;
 let MAP_ASSET = {};
 try {
@@ -139,7 +141,7 @@ export default function UniverseMapScreen({
 }) {
   const {width: windowWidth,height: windowHeight} = useWindowDimensions();
   const compact = Math.min(windowWidth,windowHeight) < 500;
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [pan,setPan] = useState({x:0,y:0});
   const viewportRef = useRef(null);
   const gestureStart = useRef(null);
@@ -156,11 +158,13 @@ export default function UniverseMapScreen({
   const mapLoadStartedRef = useRef(false);
   const mapLoadFinishedRef = useRef(false);
   const [viewport, setViewport] = useState({ x: 0, y: 0, width: 0, height: 0 });
-  const galaxySpinAnim = useRef(new Animated.Value(0)).current;
+  const [feedExpanded, setFeedExpanded] = useState(false);
+  const hasDefenseEvents = Boolean(defenseEvents?.length);
+  useEffect(() => { setFeedExpanded(hasDefenseEvents); }, [hasDefenseEvents]);
 
   const scrollXRef = useRef(0);
   const scrollYRef = useRef(0);
-  const zoomRef = useRef(1);
+  const zoomRef = useRef(DEFAULT_ZOOM);
   const didInitZoomRef = useRef(false);
   const pinchRafRef = useRef(null);
   const pendingPinchRef = useRef(null);
@@ -191,26 +195,8 @@ export default function UniverseMapScreen({
     setZoom((z) => Math.max(zoomMin, Math.min(ZOOM_MAX, z)));
   }, [zoomMin]);
   useEffect(() => {
-    if (didInitZoomRef.current) return;
-    if (!viewport.width || !viewport.height) return;
-    setZoom(zoomMin);
-    didInitZoomRef.current = true;
-  }, [zoomMin, viewport.width, viewport.height]);
-  useEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(galaxySpinAnim, {
-        toValue: 1,
-        duration: 140000,
-        useNativeDriver: true,
-      })
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [galaxySpinAnim]);
 
   const scaledWidth = Math.round(MAP_WIDTH * zoom);
   const scaledHeight = Math.round(MAP_HEIGHT * zoom);
@@ -278,6 +264,29 @@ export default function UniverseMapScreen({
     () => galaxies.find((g) => g.id === activeGalaxyId) || null,
     [galaxies, activeGalaxyId]
   );
+
+  // Group only inaccessible galaxies at overview scale; playable nodes stay interactive.
+  const overview = useMemo(() => {
+    if (zoom >= CLUSTER_ZOOM) return { clusters: [], hidden: new Set() };
+    const buckets = new Map();
+    for (const g of galaxies) {
+      if (g.unlocked || g.id === activeGalaxyId) continue;
+      const x = g.x * MAP_SCALE_X * zoom;
+      const y = g.y * MAP_SCALE_Y * zoom;
+      const key = [g.quadrant, Math.floor(x / 30), Math.floor(y / 30)].join(':');
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(g);
+    }
+    const clusters = [], hidden = new Set();
+    for (const [key, nodes] of buckets) {
+      if (nodes.length < 3) continue;
+      nodes.forEach(g => hidden.add(g.id));
+      clusters.push({ key, count: nodes.length, accent: nodes[0].accent,
+        x: nodes.reduce((sum, g) => sum + g.x, 0) / nodes.length,
+        y: nodes.reduce((sum, g) => sum + g.y, 0) / nodes.length });
+    }
+    return { clusters, hidden };
+  }, [galaxies, activeGalaxyId, zoom]);
 
   const organicBoundaries = useMemo(() => {
     const pointsV = [];
@@ -356,6 +365,33 @@ export default function UniverseMapScreen({
     if (!centered) return;
     applyPan(centered.x,centered.y);
   }, [activeGalaxy, getCenteredScrollForGalaxy, applyPan]);
+
+  // Open at navigation scale, centered on the active galaxy, without locking pan.
+  useEffect(() => {
+    if (didInitZoomRef.current || !viewport.width || !viewport.height || !activeGalaxy) return;
+    const initialZoom = Math.max(zoomMin, DEFAULT_ZOOM);
+    didInitZoomRef.current = true;
+    zoomRef.current = initialZoom;
+    setZoom(initialZoom);
+    centerOnCurrentGalaxy(initialZoom);
+  }, [zoomMin, viewport.width, viewport.height, activeGalaxy, centerOnCurrentGalaxy]);
+
+  const changeZoom = useCallback((delta) => {
+    const previous = zoomRef.current;
+    const next = Math.max(zoomMin, Math.min(ZOOM_MAX, previous + delta));
+    if (next === previous) return;
+    const before = canvasInset(viewport.width, viewport.height, previous);
+    const after = canvasInset(viewport.width, viewport.height, next);
+    const cx = viewport.width / 2;
+    const cy = viewport.height / 2;
+    const p = lockCurrentGalaxy
+      ? getCenteredScrollForGalaxy(activeGalaxy, next)
+      : clampScroll((scrollXRef.current + cx - before.x) * next / previous - cx + after.x,
+          (scrollYRef.current + cy - before.y) * next / previous - cy + after.y, next);
+    zoomRef.current = next;
+    setZoom(next);
+    if (p) applyPan(p.x, p.y);
+  }, [zoomMin, viewport.width, viewport.height, lockCurrentGalaxy, activeGalaxy, getCenteredScrollForGalaxy, clampScroll, applyPan]);
 
   const pinchMetrics = useCallback((touches) => {
     if (!touches || touches.length < 2) return null;
@@ -587,7 +623,7 @@ export default function UniverseMapScreen({
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.zoomBtn}
-            onPress={() => setZoom((z) => Math.max(zoomMin, z - 0.15))}
+            onPress={() => changeZoom(-0.15)}
             activeOpacity={0.8}
           >
             <Text style={styles.zoomBtnText}>-</Text>
@@ -595,7 +631,7 @@ export default function UniverseMapScreen({
           <Text style={styles.zoomReadout}>{Math.round(zoom * 100)}%</Text>
           <TouchableOpacity
             style={styles.zoomBtn}
-            onPress={() => setZoom((z) => Math.min(ZOOM_MAX, z + 0.15))}
+            onPress={() => changeZoom(0.15)}
             activeOpacity={0.8}
           >
             <Text style={styles.zoomBtnText}>+</Text>
@@ -653,50 +689,6 @@ export default function UniverseMapScreen({
           onResponderTerminate={endPinch}
         >
           <View style={[styles.mapCanvas,{position:'absolute',width:scaledWidth,height:scaledHeight,left:canvasInset(viewport.width,viewport.height,zoom).x-pan.x,top:canvasInset(viewport.width,viewport.height,zoom).y-pan.y}]}>
-            <Animated.View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                left: -scaledWidth * 0.18,
-                top: -scaledHeight * 0.22,
-                width: scaledWidth * 1.36,
-                height: scaledHeight * 1.44,
-                opacity: 0.38,
-                transform: [{
-                  rotate: galaxySpinAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: ['0deg', '360deg'],
-                  }),
-                }],
-              }}
-            >
-              <View
-                style={{
-                  position: 'absolute',
-                  left: '8%',
-                  top: '6%',
-                  width: '84%',
-                  height: '88%',
-                  borderRadius: 9999,
-                  backgroundColor: 'rgba(38,128,255,0.12)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(127,217,255,0.25)',
-                }}
-              />
-              <View
-                style={{
-                  position: 'absolute',
-                  left: '22%',
-                  top: '20%',
-                  width: '56%',
-                  height: '60%',
-                  borderRadius: 9999,
-                  backgroundColor: 'rgba(114,228,255,0.12)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(141,247,255,0.25)',
-                }}
-              />
-            </Animated.View>
             <Image
               source={UNIVERSE_MAP_IMAGE}
               style={[styles.mapImage, { left: 0, top: 0, width: BASE_MAP_WIDTH * zoom, height: BASE_MAP_HEIGHT * zoom }]}
@@ -764,9 +756,9 @@ export default function UniverseMapScreen({
                       width: len,
                       height: 3.8,
                       borderRadius: 2,
-                      backgroundColor: 'rgba(173,245,255,0.26)',
+                      backgroundColor: 'rgba(173,245,255,0.10)',
                       shadowColor: '#DDFBFF',
-                      shadowOpacity: 0.85,
+                      shadowOpacity: 0.30,
                       shadowRadius: 10,
                       shadowOffset: { width: 0, height: 0 },
                       transform: [{ rotate: `${angle}deg` }],
@@ -780,7 +772,7 @@ export default function UniverseMapScreen({
                       width: len,
                       height: 1.1,
                       borderRadius: 1,
-                      backgroundColor: 'rgba(228,251,255,0.92)',
+                      backgroundColor: 'rgba(228,251,255,0.46)',
                       transform: [{ rotate: `${angle}deg` }],
                     }}
                   />
@@ -810,9 +802,9 @@ export default function UniverseMapScreen({
                       width: len,
                       height: 3.8,
                       borderRadius: 2,
-                      backgroundColor: 'rgba(173,245,255,0.26)',
+                      backgroundColor: 'rgba(173,245,255,0.10)',
                       shadowColor: '#DDFBFF',
-                      shadowOpacity: 0.85,
+                      shadowOpacity: 0.30,
                       shadowRadius: 10,
                       shadowOffset: { width: 0, height: 0 },
                       transform: [{ rotate: `${angle}deg` }],
@@ -826,7 +818,7 @@ export default function UniverseMapScreen({
                       width: len,
                       height: 1.1,
                       borderRadius: 1,
-                      backgroundColor: 'rgba(228,251,255,0.92)',
+                      backgroundColor: 'rgba(228,251,255,0.46)',
                       transform: [{ rotate: `${angle}deg` }],
                     }}
                   />
@@ -914,12 +906,40 @@ export default function UniverseMapScreen({
               </Text>
             ))}
 
+            {overview.clusters.map((cluster) => {
+              const x = cluster.x * MAP_SCALE_X * zoom;
+              const y = cluster.y * MAP_SCALE_Y * zoom;
+              return (
+                <TouchableOpacity key={cluster.key} accessibilityLabel={`${cluster.count} undiscovered galaxies, zoom in`}
+                  onPress={() => {
+                    const next = Math.max(zoomMin, 0.50);
+                    setLockCurrentGalaxy(false);
+                    zoomRef.current = next;
+                    setZoom(next);
+                    const p = getCenteredScrollForGalaxy(cluster, next);
+                    if (p) applyPan(p.x, p.y);
+                  }}
+                  style={{position:'absolute', left:x-9, top:y-9, width:18, height:18, borderRadius:9,
+                    borderWidth:0.7, borderColor:cluster.accent, backgroundColor:'rgba(6,13,24,0.72)',
+                    alignItems:'center', justifyContent:'center'}}>
+                  <Text style={{color:cluster.accent, fontSize:8, fontWeight:'bold'}}>{cluster.count}</Text>
+                </TouchableOpacity>
+              );
+            })}
             {galaxies.map((g) => {
+              if (overview.hidden.has(g.id)) return null;
               const x  = g.x * MAP_SCALE_X * zoom;
               const y  = g.y * MAP_SCALE_Y * zoom;
-              const sz = Math.max(16,(g.unlocked ? 22 : 18) * zoom);
+              const sz = zoom < DETAIL_ZOOM ? (g.unlocked ? Math.max(8, 16 * zoom) : Math.max(2, 7 * zoom)) : Math.max(6, (g.unlocked ? 22 : 12) * zoom);
               const isActiveGalaxy = g.id === activeGalaxyId;
               const isHighlightedNode = isActiveGalaxy || g.galaxyComplete || g.completedSystems > 0;
+              if (!g.unlocked) {
+                return <View key={g.id} pointerEvents="none" style={{
+                  position:'absolute', left:x-sz/2, top:y-sz/2, width:sz, height:sz,
+                  borderRadius:sz/2, backgroundColor:g.accent || '#91A0B9',
+                  opacity:zoom < DETAIL_ZOOM ? 0.52 : 0.65,
+                }} />;
+              }
 
               return (
                 <View key={g.id}>
@@ -1005,7 +1025,7 @@ export default function UniverseMapScreen({
                     />
                   </TouchableOpacity>
 
-                  {zoom > 0.75 && g.unlocked && (
+                  {zoom >= DEFAULT_ZOOM && g.unlocked && (isHighlightedNode || zoom >= 1.1) && (
                     <View style={{ position: 'absolute', left: x - 40, top: y + sz * 0.6 + 2, width: 80 }}>
                       <Text style={[styles.galaxyName, { color: '#C8E8FF', fontSize: 10 }]} numberOfLines={1}>
                         {g.name}
@@ -1035,9 +1055,11 @@ export default function UniverseMapScreen({
         </View>
       )}
 
-      <View style={[styles.eventPanel,compact && {maxHeight:52,paddingTop:3,paddingBottom:3}]}>
-        <Text style={styles.eventTitle}>NEMESIS FEED</Text>
-        <ScrollView style={styles.eventScroll}>
+      <View style={[styles.eventPanel,compact && {maxHeight:52,paddingTop:3,paddingBottom:3}, !feedExpanded && {paddingTop:3,paddingBottom:3}]}>
+        <TouchableOpacity onPress={() => setFeedExpanded(v => !v)} accessibilityRole="button" accessibilityState={{expanded:feedExpanded}}>
+          <Text style={[styles.eventTitle,!feedExpanded && {marginBottom:0}]}>NEMESIS FEED {feedExpanded ? '−' : '+'}{!feedExpanded && !hasDefenseEvents ? '  ·  FRONTIER QUIET' : ''}</Text>
+        </TouchableOpacity>
+        {feedExpanded && <ScrollView style={styles.eventScroll}>
           {(defenseEvents || []).slice(0, 6).map((ev, i) => (
             <TouchableOpacity
               key={`${ev.type}-${i}`}
@@ -1053,7 +1075,7 @@ export default function UniverseMapScreen({
           {(!defenseEvents || defenseEvents.length === 0) && (
             <Text style={styles.eventLine}>No recent conflicts. The frontier is quiet.</Text>
           )}
-        </ScrollView>
+        </ScrollView>}
       </View>
 
       {showStore && (
@@ -1218,8 +1240,8 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   topBar: {
-    paddingHorizontal: 14,
-    gap: 8,
+    paddingHorizontal: 10,
+    gap: 4,
   },
   topRow: {
     flexDirection: 'row',
@@ -1247,8 +1269,8 @@ const styles = StyleSheet.create({
   },
   infoRow2: {
     paddingHorizontal: 14,
-    marginTop: 4,
-    marginBottom: 8,
+    marginTop: 3,
+    marginBottom: 4,
     alignItems: 'center',
   },
   subtitle: {
@@ -1388,8 +1410,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   zoomBtn: {
-    width: 44,
-    height: 36,
+    width: 34,
+    height: 28,
     borderRadius: 3,
     borderWidth: 1,
     borderColor: '#67F3FF',
@@ -1460,8 +1482,8 @@ const styles = StyleSheet.create({
   quadLegend: {
     flexDirection: 'row',
     paddingHorizontal: 14,
-    paddingBottom: 6,
-    gap: 14,
+    paddingBottom: 3,
+    gap: 10,
     flexWrap: 'wrap',
   },
   quadLegendItem: {
