@@ -1,7 +1,7 @@
 // src/components/GameOver.js
 
 import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Animated, ScrollView } from 'react-native';
 
 const CAUSE_LABELS = {
   enemy_photon: 'Destroyed by enemy plasma volley',
@@ -12,7 +12,7 @@ const CAUSE_LABELS = {
   unknown: 'Destroyed in close-quarters combat',
 };
 
-export function GameOver({ score, combo, gameTime, deathCause = 'unknown', onRestart }) {
+export function GameOver({ score, combo, gameTime, deathCause = 'unknown', onRestart, onMainMenu }) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const titleAnim = useRef(new Animated.Value(-40)).current;
 
@@ -20,18 +20,20 @@ export function GameOver({ score, combo, gameTime, deathCause = 'unknown', onRes
   const seconds = Math.floor(gameTime % 60);
 
   useEffect(() => {
-    Animated.sequence([
+    const animation=Animated.sequence([
       Animated.delay(200),
       Animated.parallel([
         Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
         Animated.spring(titleAnim, { toValue: 0, tension: 50, friction: 10, useNativeDriver: true }),
       ]),
-    ]).start();
+    ]);
+    animation.start();
+    return ()=>animation.stop();
   }, []);
 
   return (
     <Animated.View style={[styles.overlay, { opacity: fadeAnim }]}>
-      <View style={styles.content}>
+      <ScrollView style={{width:'100%',maxHeight:'100%'}} contentContainerStyle={styles.content}>
         <Animated.Text style={[styles.title, { transform: [{ translateY: titleAnim }] }]}>
           SYSTEM OFFLINE
         </Animated.Text>
@@ -53,9 +55,10 @@ export function GameOver({ score, combo, gameTime, deathCause = 'unknown', onRes
           <View style={styles.restartGlow} />
         </TouchableOpacity>
 
+        {onMainMenu && <TouchableOpacity style={styles.restartBtn} onPress={onMainMenu}><Text style={styles.restartText}>MAIN MENU</Text></TouchableOpacity>}
         {/* Scan line effect */}
         <View style={styles.scanlines} pointerEvents="none" />
-      </View>
+      </ScrollView>
     </Animated.View>
   );
 }
@@ -74,7 +77,7 @@ const goStyles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 4,
     borderBottomWidth: 0.5,
     borderBottomColor: 'rgba(255,255,255,0.05)',
   },
@@ -87,6 +90,9 @@ const goStyles = StyleSheet.create({
   value: {
     fontFamily: 'Courier New',
     fontWeight: 'bold',
+    flexShrink:1,
+    textAlign:'right',
+    marginLeft:10,
     letterSpacing: 1,
     textShadowRadius: 6,
     textShadowOffset: { width: 0, height: 0 },
@@ -100,11 +106,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(4,7,14,0.93)',
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 200,
+    zIndex: 350,
   },
   content: {
-    width: '80%',
-    maxWidth: 320,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf:'center',
+    padding:12,
     alignItems: 'center',
   },
   title: {
@@ -123,19 +131,19 @@ const styles = StyleSheet.create({
     fontFamily: 'Courier New',
     fontSize: 9,
     letterSpacing: 5,
-    marginBottom: 28,
+    marginBottom: 6,
   },
   divider: {
     width: '100%',
     height: 1,
     backgroundColor: 'rgba(103,243,255,0.2)',
-    marginVertical: 16,
+    marginVertical: 6,
   },
   statsBlock: {
     width: '100%',
   },
   restartBtn: {
-    marginTop: 32,
+    marginTop: 8,
     borderWidth: 1.5,
     borderColor: '#67F3FF',
     borderRadius: 4,
