@@ -659,8 +659,12 @@ export default function GameScreen({
   onSystemComplete,
   onMainMenu,
 }) {
-  const { width: viewportW, height: viewportH } = useWindowDimensions();
+  const viewport = useWindowDimensions();
+  const viewportW = Math.max(viewport.width, viewport.height);
+  const viewportH = Math.min(viewport.width, viewport.height);
   const [uiState, setUiState] = useState(makeUiState);
+  const [manualPaused, setManualPaused] = useState(false);
+  const manualPauseAt = useRef(0);
   const [gameKey, setGameKey] = useState(0);
   const [battleBgCrop, setBattleBgCrop] = useState(() => pickBattleBgCrop());
   const [showIntroOverlay, setShowIntroOverlay] = useState(!!showIntroStory);
@@ -1054,6 +1058,8 @@ If history survives.`
     upgradeQueue.current = [];
     nextThresholdIdx.current = 0;
     isPaused.current = false;
+    manualPauseAt.current = 0;
+    setManualPaused(false);
     peakComboRef.current = 0;
     abilityUsageRef.current = { dash: 0, pulse: 0, drone: 0, phase: 0, ultimate: 0 };
     lastTs.current = null;
@@ -1069,6 +1075,7 @@ If history survives.`
       }
 
       if (lastTs.current === null) lastTs.current = ts;
+      if (manualPauseAt.current) { lastTs.current = ts; rafRef.current = requestAnimationFrame(loop); return; }
       const nowMs = Date.now();
       const rawDt = Math.min(ts - lastTs.current, 50);
       let timeScale = 1;
@@ -1750,7 +1757,7 @@ If history survives.`
 
   const handleDash = useCallback(() => {
     const g = G.current;
-    if (!g || g.victory) return;
+    if (!g || g.victory || manualPauseAt.current || isPaused.current || introVisibleRef.current) return;
     const giganautUltimateMode = g.enemies.some((e) => e.isGiganaut && !e.dead);
     if (g.flagshipEscape?.active) {
       const now = Date.now();
@@ -1800,7 +1807,7 @@ If history survives.`
 
   const handlePulse = useCallback(() => {
     const g = G.current;
-    if (!g || g.victory) return;
+    if (!g || g.victory || manualPauseAt.current || isPaused.current || introVisibleRef.current) return;
     const giganautActive = g.enemies.some((e) => e.isGiganaut && !e.dead);
     if (giganautActive) {
       const wasActive = !!g.abilities.pulse.overshieldActive;
@@ -1818,7 +1825,7 @@ If history survives.`
 
   const handleOvershieldHotkey = useCallback(() => {
     const g = G.current;
-    if (!g || g.victory) return;
+    if (!g || g.victory || manualPauseAt.current || isPaused.current || introVisibleRef.current) return;
     const giganautActive = g.enemies.some((e) => e.isGiganaut && !e.dead);
     if (!giganautActive) return;
     const wasActive = !!g.abilities.pulse.overshieldActive;
@@ -1831,7 +1838,7 @@ If history survives.`
 
   const handleDrone = useCallback(() => {
     const g = G.current;
-    if (!g || g.victory) return;
+    if (!g || g.victory || manualPauseAt.current || isPaused.current || introVisibleRef.current) return;
     triggerDrone(g.player, g.abilities);
     abilityUsageRef.current.drone += 1;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -1839,7 +1846,7 @@ If history survives.`
 
   const handleQuantum = useCallback(() => {
     const g = G.current;
-    if (!g || g.victory) return;
+    if (!g || g.victory || manualPauseAt.current || isPaused.current || introVisibleRef.current) return;
     const wasActive = !!g.abilities.quantum.active;
     triggerQuantumSlash(g.player, g.abilities);
     if (!wasActive && g.abilities.quantum.active) {
@@ -1940,7 +1947,7 @@ If history survives.`
 
   const handlePhase = useCallback(() => {
     const g = G.current;
-    if (!g || g.victory) return;
+    if (!g || g.victory || manualPauseAt.current || isPaused.current || introVisibleRef.current) return;
     triggerPhaseSwap(g.player, g.abilities);
     abilityUsageRef.current.phase += 1;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -1948,7 +1955,7 @@ If history survives.`
 
   const handlePhantomMirror = useCallback(() => {
     const g = G.current;
-    if (!g || g.victory) return;
+    if (!g || g.victory || manualPauseAt.current || isPaused.current || introVisibleRef.current) return;
     if (g.specialScenario !== 'meganaut') return;
     const wasActive = !!g.abilities.phantom?.active;
     triggerPhantomMirror(g.player, g.abilities);
@@ -2008,6 +2015,34 @@ If history survives.`
     setUiState((prev) => ({ ...prev, showShop: false, shopOffers: [] }));
   }, []);
 
+  const toggleManualPause = useCallback(() => {
+    if (manualPauseAt.current) {
+      const elapsed = Date.now() - manualPauseAt.current;
+      // Shift epoch-based simulation deadlines while leaving relative durations and counters intact.
+      const seen = new WeakSet();
+      const shift = (object) => {
+        if (!object || typeof object !== 'object' || seen.has(object)) return;
+        seen.add(object);
+        if (Array.isArray(object) || Object.getPrototypeOf(object) === Object.prototype) {
+          for (const key of Object.keys(object)) {
+            const value = object[key];
+            if (typeof value === 'number' && value >= 1e12 && value < 1e14) object[key] = value + elapsed;
+            else if (value && typeof value === 'object') shift(value);
+          }
+        }
+      };
+      shift(G.current);
+      manualPauseAt.current = 0;
+      lastTs.current = null;
+      setManualPaused(false);
+    } else {
+      manualPauseAt.current = Date.now();
+      joystick.current = {dx:0,dy:0};
+      keyInput.current = {dx:0,dy:0};
+      pressedKeys.current.clear();
+      setManualPaused(true);
+    }
+  }, []);
   const handleRestart = useCallback(() => {
     setUiState(makeUiState());
     setGameKey((k) => k + 1);
@@ -2153,7 +2188,7 @@ If history survives.`
               source={HYPERSPACE_BACKGROUND_VIDEO}
               resizeMode={ResizeMode.COVER}
               isLooping
-              shouldPlay
+              shouldPlay={!manualPaused}
               isMuted
               style={[
                 styles.hyperspaceBackdrop,
@@ -2424,7 +2459,7 @@ If history survives.`
           )}
         </View>
 
-        {abilities && !isDead && !isVictory && !showShop && (
+        {abilities && !isDead && !isVictory && !showUpgrade && !showShop && !manualPaused && (
           <HUD
             playerHp={playerHp}
             playerMaxHp={playerMaxHp}
@@ -2450,6 +2485,7 @@ If history survives.`
             currentWave={currentWave}
             maxWaves={maxWaves}
             waveRemaining={waveRemaining}
+            onPause={toggleManualPause}
           />
         )}
 
@@ -2488,28 +2524,30 @@ If history survives.`
           </View>
         )}
 
-        {!!latestHighlight && !isDead && (
-          <TouchableOpacity style={styles.shareBtn} activeOpacity={0.85} onPress={() => shareHighlight(latestHighlight)}>
-            <Text style={styles.shareBtnText}>SHARE CLIP MOMENT: {latestHighlight.type}</Text>
-          </TouchableOpacity>
-        )}
-
         {abilities?.quantum?.active && (
           <View
+            pointerEvents="none"
             style={styles.quantumSlashLayer}
-            {...panResponder.panHandlers}
           />
         )}
         {abilities?.phase?.active && !abilities?.quantum?.active && (
           <View pointerEvents="none" style={styles.phaseShiftLayer} />
         )}
 
-        {!isDead && !isVictory && !showUpgrade && !showShop && (
-          <View style={styles.controls}>
+        {!isDead && !isVictory && !showUpgrade && !showShop && !manualPaused && (
+          <View style={styles.controls} pointerEvents="box-none">
             <VirtualJoystick onMove={handleJoystick} />
           </View>
         )}
 
+        {manualPaused && !isDead && !isVictory && (
+          <View style={styles.manualPauseOverlay}>
+            <Text style={styles.victoryTitle}>MISSION PAUSED</Text>
+            <TouchableOpacity style={styles.victoryBtn} onPress={toggleManualPause}><Text style={styles.victoryBtnText}>RESUME MISSION</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.menuBtn} onPress={onMainMenu}><Text style={styles.menuBtnText}>MAIN MENU</Text></TouchableOpacity>
+            {!!latestHighlight && <TouchableOpacity style={styles.menuBtn} onPress={() => shareHighlight(latestHighlight)}><Text style={styles.menuBtnText}>SHARE CLIP MOMENT</Text></TouchableOpacity>}
+          </View>
+        )}
         {showUpgrade && (
           <UpgradeScreen choices={upgradeChoices} score={score} onSelect={handleUpgradeSelect} />
         )}
@@ -2676,14 +2714,15 @@ const styles = StyleSheet.create({
   },
   controls: {
     position: 'absolute',
-    bottom: 40,
-    left: 16,
+    bottom: 10,
+    left: 12,
+    zIndex: 245,
   },
   phaseHeader: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
+    top: 61,
+    left: '18%',
+    right: '18%',
     alignItems: 'center',
     zIndex: 210,
   },
@@ -2762,9 +2801,9 @@ const styles = StyleSheet.create({
   eliteIncomingText: {
     color: '#FFD26B',
     fontFamily: 'Courier New',
-    fontSize: 28,
+    fontSize: 18,
     fontWeight: 'bold',
-    letterSpacing: 3.4,
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
     textShadowColor: '#FF7A2E',
     textShadowRadius: 14,
@@ -2813,6 +2852,7 @@ const styles = StyleSheet.create({
     zIndex: 200,
     backgroundColor: 'rgba(132,212,255,0.08)',
   },
+  manualPauseOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(3,9,18,0.92)', zIndex: 390, alignItems:'center', justifyContent:'center', gap:8 },
   victoryOverlay: {
     position: 'absolute',
     top: 0,
