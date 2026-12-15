@@ -1,7 +1,7 @@
 // src/screens/GameScreen.js
 
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, SafeAreaView, Animated, Text, TouchableOpacity, PanResponder, Image, Platform, Share, useWindowDimensions, ScrollView } from 'react-native';
+import { View, StyleSheet, SafeAreaView, Animated, Text, TouchableOpacity, Image, Platform, Share, useWindowDimensions, ScrollView } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Video, ResizeMode } from 'expo-av';
 
@@ -419,8 +419,8 @@ function makeUiState() {
 }
 
 const BATTLE_WORLD = {
-  width: SCREEN.width * 3.2,
-  height: SCREEN.height * 3.2,
+  get width(){return SCREEN.width*3.2;},
+  get height(){return SCREEN.height*3.2;},
 };
 const PLAYER_PICKUP_RADIUS = 42;
 const ENHANCEMENT_SETTLE_MS = 220;
@@ -660,8 +660,8 @@ export default function GameScreen({
   onMainMenu,
 }) {
   const viewport = useWindowDimensions();
-  const viewportW = Math.max(viewport.width, viewport.height);
-  const viewportH = Math.min(viewport.width, viewport.height);
+  const viewportW = SCREEN.width;
+  const viewportH = SCREEN.height;
   const [uiState, setUiState] = useState(makeUiState);
   const [manualPaused, setManualPaused] = useState(false);
   const manualPauseAt = useRef(0);
@@ -1976,12 +1976,6 @@ If history survives.`
     };
   }, [handleDash, handlePulse, handleOvershieldHotkey, handleDrone, handleQuantum, handlePhantomMirror]);
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: () => false,
-    })
-  ).current;
 
   const handleUpgradeSelect = useCallback((upgradeId) => {
     const g = G.current;
@@ -2164,7 +2158,8 @@ If history survives.`
 
   return (
     <SafeAreaView style={styles.safe}>
-      <Animated.View style={[styles.container, { transform: [{ translateX: shakeX }, { translateY: shakeY }] }]}>
+      <View style={styles.container}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{transform:[{translateX:shakeX},{translateY:shakeY}]}]}>
         <View style={styles.bg} pointerEvents="none">
           <Image
             source={BATTLE_BACKGROUND_IMAGE}
@@ -2459,7 +2454,8 @@ If history survives.`
           )}
         </View>
 
-        {abilities && !isDead && !isVictory && !showUpgrade && !showShop && !manualPaused && (
+        </Animated.View>
+        {abilities && !isDead && !isVictory && !showUpgrade && !showShop && !manualPaused && !showIntroOverlay && (
           <HUD
             playerHp={playerHp}
             playerMaxHp={playerMaxHp}
@@ -2489,7 +2485,7 @@ If history survives.`
           />
         )}
 
-        {!isDead && !isVictory && (
+        {!isDead && !isVictory && !showUpgrade && !showShop && !manualPaused && !showIntroOverlay && (
           <View style={styles.phaseHeader} pointerEvents="none">
             <Text style={styles.phaseHeaderText}>
               {phaseLabel}{phaseTimer > 0 ? ` • ${phaseTimer.toFixed(1)}s` : ''}
@@ -2518,7 +2514,7 @@ If history survives.`
           </View>
         )}
 
-        {!!eliteIncomingText && eliteIncomingUntil > Date.now() && (
+        {!!eliteIncomingText && eliteIncomingUntil > Date.now() && !showUpgrade && !showShop && !manualPaused && !showIntroOverlay && !isDead && !isVictory && (
           <View style={styles.eliteIncomingBanner} pointerEvents="none">
             <Text style={styles.eliteIncomingText}>{eliteIncomingText}</Text>
           </View>
@@ -2534,7 +2530,7 @@ If history survives.`
           <View pointerEvents="none" style={styles.phaseShiftLayer} />
         )}
 
-        {!isDead && !isVictory && !showUpgrade && !showShop && !manualPaused && (
+        {!isDead && !isVictory && !showUpgrade && !showShop && !manualPaused && !showIntroOverlay && (
           <View style={styles.controls} pointerEvents="box-none">
             <VirtualJoystick onMove={handleJoystick} />
           </View>
@@ -2563,7 +2559,7 @@ If history survives.`
         )}
 
         {isDead && (
-          <GameOver score={score} combo={peakCombo} gameTime={gameTime} deathCause={uiState.deathCause} onRestart={handleRestart} />
+          <GameOver score={score} combo={peakCombo} gameTime={gameTime} deathCause={uiState.deathCause} onRestart={handleRestart} onMainMenu={onMainMenu} />
         )}
 
         {isVictory && (
@@ -2639,7 +2635,7 @@ If history survives.`
             </TouchableOpacity>
           </Animated.View>
         )}
-      </Animated.View>
+      </View>
     </SafeAreaView>
   );
 }
@@ -2674,7 +2670,7 @@ const styles = StyleSheet.create({
   },
   gridH1: {
     position: 'absolute',
-    top: SCREEN.height * 0.33,
+    top: '33%',
     left: 0,
     right: 0,
     height: 0.5,
@@ -2682,7 +2678,7 @@ const styles = StyleSheet.create({
   },
   gridH2: {
     position: 'absolute',
-    top: SCREEN.height * 0.66,
+    top: '66%',
     left: 0,
     right: 0,
     height: 0.5,
@@ -2690,7 +2686,7 @@ const styles = StyleSheet.create({
   },
   gridV1: {
     position: 'absolute',
-    left: SCREEN.width * 0.33,
+    left: '33%',
     top: 0,
     bottom: 0,
     width: 0.5,
@@ -2698,7 +2694,7 @@ const styles = StyleSheet.create({
   },
   gridV2: {
     position: 'absolute',
-    left: SCREEN.width * 0.5,
+    left: '50%',
     top: 0,
     bottom: 0,
     width: 0.5,
@@ -2706,7 +2702,7 @@ const styles = StyleSheet.create({
   },
   gridV3: {
     position: 'absolute',
-    left: SCREEN.width * 0.66,
+    left: '66%',
     top: 0,
     bottom: 0,
     width: 0.5,
@@ -2720,7 +2716,7 @@ const styles = StyleSheet.create({
   },
   phaseHeader: {
     position: 'absolute',
-    top: 61,
+    top: 70,
     left: '18%',
     right: '18%',
     alignItems: 'center',
