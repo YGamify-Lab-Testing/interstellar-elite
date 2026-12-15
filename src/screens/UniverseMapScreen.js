@@ -149,7 +149,6 @@ export default function UniverseMapScreen({
   const mapLoadStartedRef = useRef(false);
   const mapLoadFinishedRef = useRef(false);
   const [viewport, setViewport] = useState({ x: 0, y: 0, width: 0, height: 0 });
-  const activeBeaconAnim = useRef(new Animated.Value(0)).current;
   const galaxySpinAnim = useRef(new Animated.Value(0)).current;
   const outerScrollRef = useRef(null);
   const innerScrollRef = useRef(null);
@@ -196,24 +195,6 @@ export default function UniverseMapScreen({
     zoomRef.current = zoom;
   }, [zoom]);
 
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(activeBeaconAnim, {
-          toValue: 1,
-          duration: 900,
-          useNativeDriver: true,
-        }),
-        Animated.timing(activeBeaconAnim, {
-          toValue: 0,
-          duration: 900,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [activeBeaconAnim]);
   useEffect(() => {
     const loop = Animated.loop(
       Animated.timing(galaxySpinAnim, {
@@ -927,22 +908,6 @@ export default function UniverseMapScreen({
               const sz = (g.unlocked ? 22 : 18) * zoom;
               const isActiveGalaxy = g.id === activeGalaxyId;
               const isHighlightedNode = isActiveGalaxy || g.galaxyComplete || g.completedSystems > 0;
-              const beaconScaleOuter = activeBeaconAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.9, 1.55],
-              });
-              const beaconOpacityOuter = activeBeaconAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.5, 0.08],
-              });
-              const beaconScaleInner = activeBeaconAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.78, 1.2],
-              });
-              const beaconOpacityInner = activeBeaconAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.42, 0.12],
-              });
 
               return (
                 <View key={g.id}>
@@ -964,7 +929,7 @@ export default function UniverseMapScreen({
                   )}
                   {isActiveGalaxy && g.unlocked && (
                     <>
-                      <Animated.View
+                      <View
                         pointerEvents="none"
                         style={{
                           position: 'absolute',
@@ -975,11 +940,10 @@ export default function UniverseMapScreen({
                           borderRadius: sz * 1.32,
                           borderWidth: Math.max(1.5, 2.2 * zoom),
                           borderColor: '#33E7FF',
-                          opacity: beaconOpacityOuter,
-                          transform: [{ scale: beaconScaleOuter }],
+                          opacity: 0.42,
                         }}
                       />
-                      <Animated.View
+                      <View
                         pointerEvents="none"
                         style={{
                           position: 'absolute',
@@ -990,8 +954,7 @@ export default function UniverseMapScreen({
                           borderRadius: sz * 1.02,
                           borderWidth: Math.max(1, 1.5 * zoom),
                           borderColor: '#86F6FF',
-                          opacity: beaconOpacityInner,
-                          transform: [{ scale: beaconScaleInner }],
+                          opacity: 0.32,
                         }}
                       />
                     </>
