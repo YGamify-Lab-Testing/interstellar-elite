@@ -938,7 +938,7 @@ If history survives.`
     player.shield = player.maxShield;
 
     G.current = {
-      world: BATTLE_WORLD,
+      world: { ...BATTLE_WORLD },
       player,
       abilities,
       enemies: [],
@@ -1272,7 +1272,15 @@ If history survives.`
       }
 
       const prevShake = g.screenShake;
+      const finalCombatTarget = g.currentWave >= g.maxWaves && g.waveSpawnRemaining <= 0
+        ? g.enemies.find(e => !e.dead && e.isNemesis) || g.enemies.find(e => !e.dead)
+        : null;
       runCombatFrame(g, dt);
+      // Remove defeated entities even when a secondary damage path marked them dead.
+      g.enemies = g.enemies.filter(e => !e.dead && e.hp > 0);
+      if (finalCombatTarget && !g.enemies.length) {
+        g.lastDefeatedVessel = {x:finalCombatTarget.x,y:finalCombatTarget.y};
+      }
       for (const ph of g.photons || []) applyGravityFromWells(ph, g.gravityWells, dtSec, 0.55);
       if (g.screenShake > prevShake + 1) {
         applyShake(g.screenShake);
@@ -1330,7 +1338,10 @@ If history survives.`
         !hasActiveWeapon(g.abilities) &&
         Date.now() - (g.lastWeaponActiveAt || 0) >= ENHANCEMENT_SETTLE_MS;
 
-      if (upgradeQueue.current.length > 0 && weaponSequenceComplete) {
+      const finalWaveCleared = !g.inIntercept && g.currentWave >= g.maxWaves
+        && g.waveSpawnRemaining <= 0 && g.enemies.length === 0;
+      const resolvingMission = finalWaveCleared || g.flagshipEscape.active || g.victory || g.player.hp <= 0;
+      if (upgradeQueue.current.length > 0 && weaponSequenceComplete && !resolvingMission) {
         const choices = upgradeQueue.current.shift();
         isPaused.current = true;
         setUiState((prev) => ({
@@ -1430,7 +1441,7 @@ If history survives.`
       }
 
       const waveRemaining = g.waveSpawnRemaining + g.enemies.length;
-      if (waveRemaining <= 0 && !g.victory) {
+      if (waveRemaining <= 0 && !g.victory && !g.inIntercept && !g.flagshipEscape.active) {
         if (g.currentWave < g.maxWaves) {
           const clearedWave = g.currentWave;
           const shouldOpenShop = g.specialScenario === 'armageddon'
@@ -1514,8 +1525,13 @@ If history survives.`
             g.flagshipEscape.countdownMs = 3000;
             g.flagshipEscape.blastRadius = 24;
             g.flagshipEscape.pullUntil = Date.now() + 2000;
-            g.flagshipEscape.centerX = g.player.x;
-            g.flagshipEscape.centerY = g.player.y;
+            const core = g.lastDefeatedVessel || {x:g.player.x,y:g.player.y};
+            g.flagshipEscape.centerX = core.x;
+            g.flagshipEscape.centerY = core.y;
+            g.player.freezeUntil = 0;
+            g.photons = [];
+            g.destroyerMissiles = [];
+            upgradeQueue.current = [];
             g.world.width = Math.round(g.world.width * 1.24);
             g.world.height = Math.round(g.world.height * 1.24);
             g.player.x += 40;
@@ -1642,7 +1658,8 @@ If history survives.`
         attackRange: g.player.attackRange,
         time: ts / 1000,
         gameTime: g.gameTime,
-        isDead: false,
+        isDead: g.player.hp <= 0 && !g.victory,
+        deathCause: g.player.lastDamageSource || 'unknown',
         isVictory: g.victory,
         showUpgrade: false,
         upgradeChoices: [],
@@ -1739,7 +1756,7 @@ If history survives.`
         boosterMaxCooldown: g.booster.cooldownMs,
       });
 
-      if (g.victory) return;
+      if (g.victory || g.player.hp <= 0) { isRunning.current = false; return; }
       rafRef.current = requestAnimationFrame(loop);
     };
 
