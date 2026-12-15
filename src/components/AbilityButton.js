@@ -1,7 +1,47 @@
 // src/components/AbilityButton.js
 
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, Platform } from 'react-native';
+
+// Combat actions activate from their own finger, not the shared gesture responder.
+export function MultiTouchAction({onPress, accessibilityLabel, style, children}) {
+  const ref=useRef(null);
+  const latest=useRef(onPress);
+  latest.current=onPress;
+  useEffect(()=>{
+    if(Platform.OS!=='web')return undefined;
+    const node=ref.current;
+    if(!node?.addEventListener)return undefined;
+    const previous=node.style.touchAction;
+    node.style.touchAction='none';
+    const down=e=>{
+      if(e.pointerType==='mouse'&&e.button!==0)return;
+      e.preventDefault();
+      latest.current?.();
+    };
+    // Screen readers and keyboard activation generate non-pointer clicks.
+    const click=e=>{if(e.detail===0)latest.current?.();};
+    const key=e=>{
+      if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();latest.current?.();}
+    };
+    node.addEventListener('pointerdown',down,{passive:false});
+    node.addEventListener('click',click);
+    node.addEventListener('keydown',key);
+    return ()=>{
+      node.removeEventListener('pointerdown',down);
+      node.removeEventListener('click',click);
+      node.removeEventListener('keydown',key);
+      node.style.touchAction=previous;
+    };
+  },[]);
+  return <View ref={ref} collapsable={false} accessible accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel} style={style}
+    {...(Platform.OS==='web'?{tabIndex:0}:{onTouchStart:()=>latest.current?.(),
+      accessibilityActions:[{name:'activate'}],
+      onAccessibilityAction:e=>{if(e.nativeEvent.actionName==='activate')latest.current?.();}})}>
+    <View pointerEvents="none" style={{flex:1,alignItems:'center',justifyContent:'center',width:'100%'}}>{children}</View>
+  </View>;
+}
 
 export function AbilityButton({ icon, label, cooldownPct, active, onPress, color, size = 56 }) {
   cooldownPct = Number.isFinite(cooldownPct) ? Math.max(0, Math.min(1, cooldownPct)) : 1;
@@ -18,13 +58,9 @@ export function AbilityButton({ icon, label, cooldownPct, active, onPress, color
   const trackSize = size - 6;
 
   return (
-    <TouchableOpacity
-      onPressIn={onPress}
-      accessibilityRole="button"
+    <MultiTouchAction
+      onPress={onPress}
       accessibilityLabel={label}
-      activeOpacity={0.7}
-      hitSlop={{ top: 8, left: 8, right: 8, bottom: 8 }}
-      pressRetentionOffset={{ top: 18, left: 18, right: 18, bottom: 18 }}
       style={[styles.container, { width: size, height: size + 17 }]}
     >
       <View
@@ -103,7 +139,7 @@ export function AbilityButton({ icon, label, cooldownPct, active, onPress, color
           }}
         />
       )}
-    </TouchableOpacity>
+    </MultiTouchAction>
   );
 }
 
