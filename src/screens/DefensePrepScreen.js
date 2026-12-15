@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, ScrollView } from 'react-native';
 
 export const DEFENSE_DOCTRINES = [
   {
@@ -39,7 +39,7 @@ export default function DefensePrepScreen({
 
   return (
     <SafeAreaView style={S.safe}>
-      <View style={S.container}>
+      <ScrollView contentContainerStyle={S.container}>
         <Text style={S.title}>STATION PREP</Text>
         <Text style={S.sub}>
           {territory?.galaxyId?.toUpperCase() || 'UNKNOWN'}-{territory?.systemNumber || '?'} | THREAT {threatText}
@@ -69,14 +69,14 @@ export default function DefensePrepScreen({
         <TouchableOpacity style={S.backBtn} activeOpacity={0.8} onPress={onBack}>
           <Text style={S.backBtnText}>BACK</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const S = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#05070F' },
-  container: { flex: 1, paddingHorizontal: 18, paddingTop: 22 },
+  container: { flexGrow: 1, paddingHorizontal: 18, paddingVertical: 10 },
   title: {
     color: '#67F3FF',
     fontFamily: 'Courier New',
@@ -99,13 +99,15 @@ const S = StyleSheet.create({
     fontWeight: 'bold',
     letterSpacing: 1.1,
   },
-  cardWrap: { marginTop: 18, gap: 10 },
+  cardWrap: { marginTop: 8, gap: 8, flexDirection:'row',flexWrap:'wrap' },
   card: {
     borderWidth: 1,
     borderColor: 'rgba(128,173,209,0.4)',
     backgroundColor: 'rgba(10,16,28,0.9)',
     borderRadius: 8,
-    padding: 14,
+    padding: 10,
+    flexBasis:'46%',
+    flexGrow:1,
   },
   cardActive: {
     borderColor: '#67F3FF',
@@ -127,7 +129,7 @@ const S = StyleSheet.create({
     lineHeight: 14,
   },
   startBtn: {
-    marginTop: 18,
+    marginTop: 8,
     borderWidth: 1,
     borderColor: '#44FF88',
     backgroundColor: 'rgba(68,255,136,0.12)',
@@ -149,6 +151,8 @@ const S = StyleSheet.create({
     borderRadius: 6,
     alignItems: 'center',
     paddingVertical: 10,
+    minHeight:44,
+    justifyContent:'center',
   },
   backBtnText: {
     color: 'rgba(188,208,230,0.85)',
