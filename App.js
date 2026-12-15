@@ -54,6 +54,7 @@ const WARM_ASSETS = [
 
 export default function App() {
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
+  const introSeen = useRef(false);
   const [coreAssetsReady, setCoreAssetsReady] = useState(false);
   const [assetLoadPct, setAssetLoadPct] = useState(0);
   const logoPulse = useRef(new Animated.Value(0)).current;
@@ -110,6 +111,7 @@ export default function App() {
     Platform.OS === 'web' && viewportHeight > viewportWidth && Math.min(viewportWidth, viewportHeight) <= 820;
   const landscapeFrameStyle = shouldRotateForMobileWeb
     ? {
+        flex: 0,
         width: viewportHeight,
         height: viewportWidth,
         transform: [{ rotate: '90deg' }],
@@ -232,7 +234,7 @@ export default function App() {
     body.style.margin = '0';
 
     if (root) {
-      root.style.height = '100dvh';
+      root.style.height = 'var(--app-viewport-height, 100dvh)';
       root.style.overflow = 'hidden';
     }
 
@@ -688,7 +690,7 @@ export default function App() {
                   onStart={(profile) => {
                     requestLandscapePlayback();
                     setRunProfile(profile || 'combat');
-                    setScreen('intro');
+                    setScreen(introSeen.current ? 'map' : 'intro');
                   }}
                 />
               )}
@@ -696,6 +698,7 @@ export default function App() {
               {screen === 'intro' && (
                 <IntroStoryScreen
                   onContinue={() => {
+                    introSeen.current = true;
                     setScreen('map');
                   }}
                 />
