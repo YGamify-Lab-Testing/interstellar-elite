@@ -406,9 +406,9 @@ export default function UniverseMapScreen({
 
   const handleFullView = useCallback(() => {
     setLockCurrentGalaxy(false);
-    const unlocked = galaxies.filter((g) => g.unlocked);
+    const unlocked = galaxies;
     if (!unlocked.length) {
-      setZoom(zoomMin);
+      setZoom(zoomMin); applyPan(0,0);
       return;
     }
 
@@ -420,8 +420,8 @@ export default function UniverseMapScreen({
     const minY = Math.max(0, Math.min(...ys) - padding);
     const maxY = Math.min(LOGICAL_MAP_HEIGHT, Math.max(...ys) + padding);
 
-    const viewportW = Math.max(280, viewport.width || Dimensions.get('window').width);
-    const viewportH = Math.max(180, viewport.height || Dimensions.get('window').height);
+    const viewportW = viewport.width || Math.max(Dimensions.get('window').width,Dimensions.get('window').height);
+    const viewportH = viewport.height || Math.min(Dimensions.get('window').width,Dimensions.get('window').height);
     const targetZoom = Math.max(
       zoomMin,
       Math.min(
@@ -1196,6 +1196,7 @@ export default function UniverseMapScreen({
           onClose={() => setConquestGalaxy(null)}
           onDefendStation={onDefendStation}
           onLaunchSystem={(systemNumber) => {
+            if(territories?.[`${conquestGalaxy.id}:${systemNumber}`]) return;
             onSelectGalaxy?.(conquestGalaxy, systemNumber);
             setConquestGalaxy(null);
           }}
