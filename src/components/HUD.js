@@ -1,9 +1,9 @@
 // src/components/HUD.js
 
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { COLORS } from '../utils/constants';
-import { AbilityButton } from './AbilityButton';
+import { AbilityButton, MultiTouchAction } from './AbilityButton';
 
 export function HUD({
   playerHp,
@@ -115,7 +115,7 @@ export function HUD({
           </Text>
           <Text style={styles.timerLabel}>TIME</Text>
         </View>
-        {onPause && <TouchableOpacity onPress={onPause} accessibilityLabel="Pause mission" style={styles.pauseBtn}><Text style={styles.pauseText}>Ⅱ</Text></TouchableOpacity>}
+        {onPause && <MultiTouchAction onPress={onPause} accessibilityLabel="Pause mission" style={styles.pauseBtn}><Text style={styles.pauseText}>Ⅱ</Text></MultiTouchAction>}
       </View>
 
       <View style={[styles.abilityRow, {width: buttonSize * 3 + 24}]} pointerEvents="box-none">
