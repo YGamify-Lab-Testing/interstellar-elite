@@ -3,7 +3,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|_expo/|favicon.ico).*)",
+      "source": "/((?!assets/|_expo/|favicon.ico|interstellar-elite-icon.png|manifest.webmanifest).*)",
       "destination": "/index.html"
     }
   ]
