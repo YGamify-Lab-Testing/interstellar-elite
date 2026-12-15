@@ -80,8 +80,10 @@ export default function ConquestScreen({
 }) {
   const [hoveredSystemNumber, setHoveredSystemNumber] = useState(null);
   const {width:screenWidth,height:screenHeight} = useWindowDimensions();
-  const landscape = Math.max(screenWidth,screenHeight) >= 600;
-  const [selectedSystemNumber,setSelectedSystemNumber] = useState(null);
+  const [bodySize, setBodySize] = useState({width:0,height:0});
+  const landscape = bodySize.width > 0 ? bodySize.width >= 540 : Math.max(screenWidth,screenHeight) >= 600;
+  const detailsWidth = Math.round(Math.max(214, Math.min(340, (bodySize.width || Math.max(screenWidth,screenHeight)) * 0.39)));
+  const [chosenSystemNumber,setSelectedSystemNumber] = useState(null);
   const qDef   = QUADRANT_DEFS.find((q) => q.id === galaxy.quadrant);
   const qColor = qDef?.accent || '#67F3FF';
   const liveMapHeight = Math.max(130,Math.min(Math.round(Math.min(screenWidth,screenHeight)*0.52),520));
@@ -247,8 +249,15 @@ export default function ConquestScreen({
     [systemTargets]
   );
 
+  const selectedSystemNumber = targetBySystemNumber.has(chosenSystemNumber)
+    ? chosenSystemNumber
+    : (systemTargets.find(t=>t.underAttack) || systemTargets.find(t=>!t.conquered) || systemTargets[0])?.systemNumber;
   const selectedTarget = targetBySystemNumber.get(selectedSystemNumber);
-  const selectedTerritory = gTerritories.find(t=>t.systemNumber===selectedSystemNumber);
+  const selectedTerritory = gTerritories.find(t=>Number(t.systemNumber)===selectedSystemNumber);
+  const stepSystem = (delta) => {
+    const next = Math.max(1,Math.min(systemTargets.length,(selectedSystemNumber || 1)+delta));
+    setSelectedSystemNumber(next);
+  };
   return (
     <View style={styles.overlay}>
       <View style={[styles.panel, { borderColor: qColor + '55' }]}>
@@ -269,12 +278,15 @@ export default function ConquestScreen({
           THREAT {galaxy.threat.toFixed(2)}  ·  {galaxy.systems} SYSTEMS  ·  WAVES {galaxy.waves}
         </Text>
 
-        <View style={[styles.commandBody,landscape && {flexDirection:'row'}]}>
-                  <View style={[styles.liveMapWrap,landscape && {flex:1,minHeight:0}]}>
-          <Text style={styles.liveMapTitle}>LIVE GALAXY VIEW</Text>
-          <View style={[styles.liveMapFrame, { borderColor: qColor + '5c', ...(landscape ? {flex:1,minHeight:100} : {height:liveMapHeight}) }]}>
-            <Image source={STATIC_GALAXY_MAP} resizeMode="cover" style={styles.liveMapImage} />
-            <View style={styles.liveMapOverlay}>
+        <View style={[styles.commandBody,landscape && {flexDirection:'row'}]}
+          onLayout={e=>{const {width,height}=e.nativeEvent.layout;setBodySize(p=>p.width===width&&p.height===height?p:{width,height});}}>
+          <View style={[styles.liveMapWrap,landscape ? {flex:1,flexBasis:0,minHeight:0,minWidth:0} : {flexShrink:0}]}>
+          <Text style={styles.liveMapTitle}>LIVE GALAXY VIEW · TAP A SYSTEM</Text>
+          <View style={[styles.liveMapFrame, { borderColor: qColor + '5c', ...(landscape ? {flex:1,flexBasis:0,minHeight:0} : {height:liveMapHeight}) }]}>
+            <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+              <Image source={STATIC_GALAXY_MAP} resizeMode="cover" style={styles.liveMapImage} />
+            </View>
+            <View pointerEvents="box-none" style={styles.liveMapOverlay}>
               {mapAmbientStars.map((s) => (
                 <View
                   key={`map-star-${s.id}`}
@@ -315,15 +327,18 @@ export default function ConquestScreen({
                 if (!t) return null;
                 const isHoveredNode = hoveredSystemNumber === n.systemNumber || selectedSystemNumber === n.systemNumber;
                 const nodeColor = REWARD_TYPE_COLORS[t.partType] || '#FFE26D';
-                const nodeSize = isHoveredNode ? 18 : (t.underAttack ? 15 : (t.conquered ? 12 : 11));
+                const isSelected = selectedSystemNumber === n.systemNumber;
+                const nodeSize = isSelected ? 18 : (isHoveredNode || t.underAttack ? 14 : 10);
 
                 return (
                   <TouchableOpacity
                     key={`map-node-${n.systemNumber}`}
                     activeOpacity={0.85}
                     onPress={() => setSelectedSystemNumber(n.systemNumber)}
-                    accessibilityLabel={`System ${n.systemNumber}`}
-                    hitSlop={{top:8,right:8,bottom:8,left:8}}
+                    accessibilityRole="button"
+                    accessibilityLabel={`System ${n.systemNumber}, ${t.conquered ? 'controlled' : 'unconquered'}, difficulty ${t.difficulty} of 10`}
+                    accessibilityState={{selected:isSelected}}
+                    hitSlop={{top:6,right:6,bottom:6,left:6}}
                     onPressIn={() => setHoveredSystemNumber(n.systemNumber)}
                     onPressOut={() => setHoveredSystemNumber(null)}
                     style={[
@@ -341,6 +356,7 @@ export default function ConquestScreen({
                         borderWidth: isHoveredNode ? 1.6 : (t.underAttack ? 1.2 : 0.8),
                         shadowOpacity: isHoveredNode ? 1 : 0.75,
                         shadowRadius: isHoveredNode ? 11 : 5,
+                        zIndex:isSelected ? 3 : 1,
                       },
                     ]}
                   />
@@ -348,16 +364,26 @@ export default function ConquestScreen({
               })}
             </View>
           </View>
+          <View style={styles.mapLegend}>
+            {REWARD_PART_TYPES.map(type=><View key={type} style={styles.mapLegendItem}><View style={[styles.legendDot,{backgroundColor:REWARD_TYPE_COLORS[type]}]}/><Text style={[styles.legendText,{color:REWARD_TYPE_COLORS[type]}]}>{type}</Text></View>)}
+          </View>
         </View>
 
-
-          <ScrollView style={[styles.commandDetails,landscape && {flex:0,width:'44%'}]} contentContainerStyle={{paddingBottom:12}} nestedScrollEnabled>
+          <View style={[styles.detailsColumn,landscape ? {width:detailsWidth,flexBasis:detailsWidth,flexGrow:0,flexShrink:0} : {flex:1}]}>
           {selectedTarget ? <View style={styles.selectionCard}>
-            <Text style={styles.galaxyTitle}>SYS-{String(selectedTarget.systemNumber).padStart(3,'0')}</Text>
+            <Text style={styles.detailHeading}>SYSTEM DETAIL</Text>
+            <View style={styles.systemNavigation}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous system" disabled={selectedSystemNumber<=1} onPress={()=>stepSystem(-1)} style={[styles.stepButton,selectedSystemNumber<=1&&{opacity:0.35}]}><Text style={styles.launchActionText}>‹</Text></TouchableOpacity>
+              <Text style={styles.systemHeading}>SYS-{String(selectedTarget.systemNumber).padStart(3,'0')}</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next system" disabled={selectedSystemNumber>=systemTargets.length} onPress={()=>stepSystem(1)} style={[styles.stepButton,selectedSystemNumber>=systemTargets.length&&{opacity:0.35}]}><Text style={styles.launchActionText}>›</Text></TouchableOpacity>
+            </View>
             <Text style={styles.selectionText}>{selectedTarget.conquered ? (selectedTarget.underAttack?'UNDER ATTACK':'CONTROLLED') : 'UNCONQUERED'} · DIFF {selectedTarget.difficulty}/10</Text>
             <Text style={styles.selectionText}>+{selectedTarget.creditReward} CREDITS · +{selectedTarget.partReward} {selectedTarget.partType}</Text>
+            {typeof selectedTarget.threat==='number' && <Text style={styles.selectionText}>STATION THREAT {selectedTarget.threat.toFixed(1)}/10</Text>}
             {selectedTarget.conquered ? (selectedTarget.underAttack && selectedTerritory ? <TouchableOpacity style={styles.launchAction} onPress={()=>{onDefendStation?.(selectedTerritory);onClose();}}><Text style={styles.launchActionText}>DEFEND STATION</Text></TouchableOpacity> : <Text style={styles.selectionText}>System already secured.</Text>) : <TouchableOpacity style={styles.launchAction} onPress={()=>onLaunchSystem?.(selectedTarget.systemNumber)}><Text style={styles.launchActionText}>LAUNCH MISSION</Text></TouchableOpacity>}
           </View> : <Text style={styles.selectionText}>Select a system on the map or in the target list.</Text>}
+          <ScrollView style={styles.commandDetails} contentContainerStyle={{paddingBottom:12}} nestedScrollEnabled showsVerticalScrollIndicator>
+
 
         {/* ── Progress bar ────────────────────────────────── */}
         <View style={styles.progressRow}>
@@ -607,6 +633,7 @@ export default function ConquestScreen({
         </View>
 
           </ScrollView>
+          </View>
         </View>
       </View>
     </View>
@@ -614,11 +641,18 @@ export default function ConquestScreen({
 }
 
 const styles = StyleSheet.create({
-  commandBody:{flex:1,minHeight:0,gap:12},
-  commandDetails:{flex:1,minHeight:0,minWidth:0},
-  selectionCard:{padding:10,borderWidth:1,borderColor:'#67F3FF66',borderRadius:6,marginBottom:10,gap:6},
-  selectionText:{fontSize:11,color:'#BBD9EC',fontFamily:'Courier New',marginBottom:4},
-  launchAction:{minHeight:44,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#67F3FF',borderRadius:5,backgroundColor:'#103448'},
+  commandBody:{flex:1,minHeight:0,minWidth:0,gap:8,alignItems:'stretch'},
+  detailsColumn:{minHeight:0,minWidth:0,overflow:'hidden',backgroundColor:'#080F1C',borderWidth:1,borderColor:'#294555',borderRadius:6,padding:5},
+  commandDetails:{flex:1,flexBasis:0,minHeight:0,minWidth:0},
+  selectionCard:{flexShrink:0,padding:6,borderWidth:1,borderColor:'#67F3FF66',borderRadius:6,marginBottom:5,gap:3},
+  detailHeading:{fontSize:9,color:'#67F3FF',fontWeight:'bold',letterSpacing:1,fontFamily:'Courier New'},
+  systemNavigation:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:5},
+  stepButton:{minWidth:32,minHeight:28,borderWidth:1,borderColor:'#67F3FF66',borderRadius:4,alignItems:'center',justifyContent:'center',backgroundColor:'#102333'},
+  systemHeading:{flex:1,textAlign:'center',fontSize:15,color:'#DDF6FF',fontFamily:'Courier New',fontWeight:'bold'},
+  selectionText:{fontSize:10,color:'#D4E9F5',fontFamily:'Courier New',marginBottom:1},
+  mapLegend:{flexDirection:'row',flexWrap:'wrap',gap:8,paddingTop:3},
+  mapLegendItem:{flexDirection:'row',alignItems:'center',gap:3},
+  launchAction:{minHeight:34,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#67F3FF',borderRadius:5,backgroundColor:'#103448'},
   launchActionText:{fontSize:12,fontWeight:'bold',color:'#C6F7FF'},
   overlay: {
     position: 'absolute',
@@ -638,8 +672,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderBottomWidth: 1,
     paddingHorizontal: 14,
-    paddingTop: 18,
-    paddingBottom: 16,
+    paddingTop: 6,
+    paddingBottom: 6,
     overflow: 'hidden',
   },
 
@@ -670,9 +704,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   xBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
+    width: 36,
+    height: 32,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: 'rgba(103,243,255,0.38)',
     alignItems: 'center',
@@ -688,9 +722,9 @@ const styles = StyleSheet.create({
   subInfo: {
     fontFamily: 'Courier New',
     fontSize: 8,
-    color: 'rgba(150,180,220,0.55)',
+    color: '#B6D1E6',
     letterSpacing: 0.8,
-    marginBottom: 12,
+    marginBottom: 5,
   },
 
   // ── Progress ──────────────────────────────────────────────
@@ -730,12 +764,13 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   liveMapWrap: {
-    marginBottom: 10,
+    minWidth: 0,
+    marginBottom: 0,
   },
   liveMapTitle: {
     fontFamily: 'Courier New',
     fontSize: 8,
-    color: 'rgba(150,180,215,0.65)',
+    color: '#B6D1E6',
     letterSpacing: 1,
     marginBottom: 6,
   },
@@ -746,6 +781,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   liveMapImage: {
+    ...StyleSheet.absoluteFillObject,
     width: '100%',
     height: '100%',
   },
