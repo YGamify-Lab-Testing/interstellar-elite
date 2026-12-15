@@ -1,11 +1,11 @@
 // src/components/ShopScreen.js
 
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 
 export function ShopScreen({ wave, score, offers, onBuy, onSkip }) {
   return (
-    <View style={styles.overlay}>
+    <ScrollView style={styles.overlay} contentContainerStyle={styles.marketContent}>
       <Text style={styles.title}>FIELD MARKET</Text>
       <Text style={styles.subtitle}>Wave {wave} cleared | Cash in score points for upgrades</Text>
       <Text style={styles.points}>AVAILABLE POINTS: {score.toLocaleString()}</Text>
@@ -38,7 +38,7 @@ export function ShopScreen({ wave, score, offers, onBuy, onSkip }) {
       <TouchableOpacity style={styles.skipBtn} activeOpacity={0.8} onPress={onSkip}>
         <Text style={styles.skipBtnText}>SKIP MARKET</Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -50,11 +50,9 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: 'rgba(4,7,14,0.93)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    zIndex: 220,
+    zIndex: 350,
   },
+  marketContent:{flexGrow:1,alignItems:'center',justifyContent:'center',padding:10},
   title: {
     color: '#67F3FF',
     fontFamily: 'Courier New',
@@ -71,7 +69,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   points: {
-    marginTop: 12,
+    marginTop: 6,
     color: '#30FFB5',
     fontFamily: 'Courier New',
     fontSize: 11,
@@ -80,15 +78,16 @@ const styles = StyleSheet.create({
   },
   cards: {
     width: '100%',
-    marginTop: 16,
+    marginTop: 8,
     flexDirection: 'row',
     gap: 10,
     justifyContent: 'center',
   },
   card: {
     flex: 1,
-    maxWidth: 120,
-    minHeight: 220,
+    maxWidth: 190,
+    minWidth: 100,
+    minHeight: 150,
     borderWidth: 1,
     borderColor: 'rgba(103,243,255,0.42)',
     backgroundColor: 'rgba(10,16,29,0.92)',
@@ -98,7 +97,7 @@ const styles = StyleSheet.create({
   cardCategory: {
     color: 'rgba(127,242,255,0.75)',
     fontFamily: 'Courier New',
-    fontSize: 8,
+    fontSize: 10,
     letterSpacing: 1,
   },
   cardTitle: {
@@ -114,7 +113,7 @@ const styles = StyleSheet.create({
     color: 'rgba(195,210,232,0.82)',
     fontFamily: 'Courier New',
     fontSize: 8,
-    lineHeight: 12,
+    lineHeight: 14,
   },
   cardCost: {
     marginTop: 10,
@@ -130,7 +129,9 @@ const styles = StyleSheet.create({
     borderColor: '#30FFB5',
     backgroundColor: 'rgba(48,255,181,0.14)',
     borderRadius: 4,
+    minHeight:44,
     paddingVertical: 8,
+    justifyContent:'center',
     alignItems: 'center',
   },
   buyBtnDisabled: {
@@ -154,6 +155,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 10,
+    minHeight:44,
+    justifyContent:'center',
   },
   skipBtnText: {
     color: 'rgba(210,224,246,0.86)',
