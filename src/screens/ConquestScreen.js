@@ -81,6 +81,10 @@ export default function ConquestScreen({
   const [hoveredSystemNumber, setHoveredSystemNumber] = useState(null);
   const {width:screenWidth,height:screenHeight} = useWindowDimensions();
   const [bodySize, setBodySize] = useState({width:0,height:0});
+  const [mapFrameSize,setMapFrameSize] = useState({width:0,height:0});
+  const artworkAspect = 2.88;
+  const mapArtworkWidth = Math.min(mapFrameSize.width, mapFrameSize.height * artworkAspect);
+  const mapArtworkHeight = mapArtworkWidth / artworkAspect;
   const landscape = bodySize.width > 0 ? bodySize.width >= 540 : Math.max(screenWidth,screenHeight) >= 600;
   const detailsWidth = Math.round(Math.max(214, Math.min(340, (bodySize.width || Math.max(screenWidth,screenHeight)) * 0.39)));
   const [chosenSystemNumber,setSelectedSystemNumber] = useState(null);
@@ -143,88 +147,40 @@ export default function ConquestScreen({
     return systems;
   }, [gTerritories, galaxy?.id, galaxy?.systems]);
 
+  // Coordinates share the same fitted artwork rectangle. Sample only inside
+  // the luminous diagonal disk (upper-left to lower-right), not the black sky.
   const systemMapNodes = useMemo(() => {
     const count = Math.max(0, Number(galaxy?.systems) || 0);
     if (!count) return [];
-
     let seed = 0;
     const tag = `map:${String(galaxy?.id || 'g')}:${count}`;
     for (let i = 0; i < tag.length; i++) seed = ((seed * 33) + tag.charCodeAt(i)) >>> 0;
     const rand = () => {
       seed = (1664525 * seed + 1013904223) >>> 0;
-      return seed / 0xFFFFFFFF;
+      return seed / 4294967296;
     };
-
     const nodes = [];
-    const minDist = count > 120 ? 0.048 : count > 70 ? 0.058 : 0.07;
-    const inGalaxyShape = (x, y) => {
-      const dx = x - 0.5;
-      const dy = y - 0.5;
-      const r = Math.sqrt(dx * dx + dy * dy);
-      if (r > 0.44 || r < 0.055) return false;
-      const theta = Math.atan2(dy, dx);
-      const armA = Math.sin((theta * 2.05) + r * 18.5);
-      const armB = Math.sin((theta * 2.05) - r * 17.8 + 1.4);
-      const armSignal = Math.max(armA, armB);
-      const coreBoost = 1 - Math.min(1, r / 0.44);
-      return armSignal > -0.42 + coreBoost * 0.35;
-    };
-
+    // A tilted ellipse in normalized image coordinates; the narrow axis
+    // keeps systems inside the galaxy's arms. Best-candidate sampling avoids
+    // overlapping nodes even when the galaxy contains many systems.
     for (let i = 1; i <= count; i++) {
-      let x = 0.5;
-      let y = 0.5;
-      let placed = false;
-      for (let tries = 0; tries < 220; tries++) {
-        const ang = rand() * Math.PI * 2;
-        const radial = Math.sqrt(rand());
-        const rx = 0.42;
-        const ry = 0.38;
-        x = 0.5 + Math.cos(ang) * radial * rx;
-        y = 0.5 + Math.sin(ang) * radial * ry;
-        if (x < 0.06 || x > 0.94 || y < 0.08 || y > 0.92 || !inGalaxyShape(x, y)) continue;
-        let ok = true;
+      let best = null;
+      for (let attempt = 0; attempt < 96; attempt++) {
+        const theta = rand() * Math.PI * 2;
+        const r = Math.sqrt(rand()) * 0.96;
+        const u = Math.cos(theta) * r;
+        const v = Math.sin(theta) * r;
+        const x = 0.50 + 0.40 * u - 0.10 * v;
+        const y = 0.50 + 0.30 * u + 0.16 * v;
+        let spacing = Infinity;
         for (const n of nodes) {
           const dx = n.nx - x;
           const dy = n.ny - y;
-          if ((dx * dx + dy * dy) < (minDist * minDist)) {
-            ok = false;
-            break;
-          }
+          spacing = Math.min(spacing, dx * dx + dy * dy);
         }
-        if (ok) {
-          placed = true;
-          break;
-        }
+        if (!best || spacing > best.spacing) best = {x,y,spacing};
       }
-
-      if (!placed) {
-        // Fallback still constrained to the visible tilted galaxy body.
-        let best = null;
-        for (let retries = 0; retries < 420; retries++) {
-          const ang = rand() * Math.PI * 2;
-          const radial = 0.08 + rand() * 0.36;
-          const fx = 0.5 + Math.cos(ang) * radial * 0.95;
-          const fy = 0.5 + Math.sin(ang) * radial * 0.82;
-          if (fx < 0.1 || fx > 0.9 || fy < 0.14 || fy > 0.86 || !inGalaxyShape(fx, fy)) continue;
-          let minD2 = Infinity;
-          for (const n of nodes) {
-            const dx = n.nx - fx;
-            const dy = n.ny - fy;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < minD2) minD2 = d2;
-          }
-          if (!best || minD2 > best.minD2) best = { x: fx, y: fy, minD2 };
-        }
-        if (best) {
-          x = best.x;
-          y = best.y;
-        } else {
-          // Final emergency clamp around luminous core, never in outer black space.
-          x = 0.5 + (rand() - 0.5) * 0.22;
-          y = 0.5 + (rand() - 0.5) * 0.16;
-        }
-      }
-      nodes.push({ systemNumber: i, nx: x, ny: y });
+      nodes.push({systemNumber:i,nx:best.x,ny:best.y});
     }
     return nodes;
   }, [galaxy?.id, galaxy?.systems]);
@@ -282,7 +238,9 @@ export default function ConquestScreen({
           onLayout={e=>{const {width,height}=e.nativeEvent.layout;setBodySize(p=>p.width===width&&p.height===height?p:{width,height});}}>
           <View style={[styles.liveMapWrap,landscape ? {flex:1,flexBasis:0,minHeight:0,minWidth:0} : {flexShrink:0}]}>
           <Text style={styles.liveMapTitle}>LIVE GALAXY VIEW · TAP A SYSTEM</Text>
-          <View style={[styles.liveMapFrame, { borderColor: qColor + '5c', ...(landscape ? {flex:1,flexBasis:0,minHeight:0} : {height:liveMapHeight}) }]}>
+          <View style={[styles.liveMapFrame, { borderColor: qColor + '5c', ...(landscape ? {flex:1,flexBasis:0,minHeight:0} : {height:liveMapHeight}) }]}
+            onLayout={e=>{const {width,height}=e.nativeEvent.layout;setMapFrameSize(p=>p.width===width&&p.height===height?p:{width,height});}}>
+            {mapArtworkWidth > 0 && <View style={{width:mapArtworkWidth,height:mapArtworkHeight,position:'relative',alignSelf:'center'}}>
             <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
               <Image source={STATIC_GALAXY_MAP} resizeMode="cover" style={styles.liveMapImage} />
             </View>
@@ -363,6 +321,7 @@ export default function ConquestScreen({
                 );
               })}
             </View>
+            </View>}
           </View>
           <View style={styles.mapLegend}>
             {REWARD_PART_TYPES.map(type=><View key={type} style={styles.mapLegendItem}><View style={[styles.legendDot,{backgroundColor:REWARD_TYPE_COLORS[type]}]}/><Text style={[styles.legendText,{color:REWARD_TYPE_COLORS[type]}]}>{type}</Text></View>)}
@@ -775,6 +734,8 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   liveMapFrame: {
+    alignItems:'center',
+    justifyContent:'center',
     borderRadius: 6,
     borderWidth: 1,
     backgroundColor: '#02060D',
