@@ -4,6 +4,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
 export function AbilityButton({ icon, label, cooldownPct, active, onPress, color, size = 56 }) {
+  cooldownPct = Number.isFinite(cooldownPct) ? Math.max(0, Math.min(1, cooldownPct)) : 1;
   const isReady = cooldownPct <= 0;
   const displayColor = active ? '#FFFFFF' : isReady ? color : 'rgba(120,130,150,0.58)';
   const readyPct = Math.max(0, Math.min(1, 1 - cooldownPct));
@@ -19,10 +20,12 @@ export function AbilityButton({ icon, label, cooldownPct, active, onPress, color
   return (
     <TouchableOpacity
       onPressIn={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       activeOpacity={0.7}
       hitSlop={{ top: 8, left: 8, right: 8, bottom: 8 }}
       pressRetentionOffset={{ top: 18, left: 18, right: 18, bottom: 18 }}
-      style={[styles.container, { width: size, height: size }]}
+      style={[styles.container, { width: size, height: size + 17 }]}
     >
       <View
         style={[
@@ -73,9 +76,9 @@ export function AbilityButton({ icon, label, cooldownPct, active, onPress, color
           <View
             style={{
               position: 'absolute',
-              width: size + 8,
-              height: size + 8,
-              borderRadius: (size + 8) / 2,
+              width: size - 2,
+              height: size - 2,
+              borderRadius: (size - 2) / 2,
               borderWidth: 2,
               borderColor: '#FFFFFF',
               opacity: 0.6,
@@ -84,7 +87,7 @@ export function AbilityButton({ icon, label, cooldownPct, active, onPress, color
         )}
       </View>
 
-      {label && <Text style={[styles.label, { color: isReady ? color : '#4B5166' }]}>{label}</Text>}
+      {label && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.label, { width: size + 4, color: isReady ? color : '#A3AABC' }]}>{label}</Text>}
 
       {isReady && !active && (
         <View
@@ -147,9 +150,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   label: {
-    fontSize: 7,
+    fontSize: 10,
     marginTop: 2,
-    letterSpacing: 1,
+    textAlign: 'center',
+    letterSpacing: 0,
     fontFamily: 'Courier New',
   },
 });
