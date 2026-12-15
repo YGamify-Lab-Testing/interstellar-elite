@@ -3,9 +3,8 @@
 import { Dimensions } from 'react-native';
 import UNIVERSE_MAP_ANCHORS from './universeMapAnchors.json';
 
-const { width, height } = Dimensions.get('window');
-
-export const SCREEN = { width, height };
+// Live logical landscape bounds; avoids stale portrait measurements in the simulation.
+export const SCREEN = { get width() { const d = Dimensions.get('window'); return Math.max(d.width,d.height); }, get height() { const d = Dimensions.get('window'); return Math.min(d.width,d.height); } };
 
 // Player
 export const PLAYER = {
